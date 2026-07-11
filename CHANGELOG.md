@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [1.0.1] - 2026-07-11
+## [1.2.3] - 2026-07-11
 
 ### Added
 - 新增 A/B prepared wallpaper 队列：手动与自动更新优先离线消费已下载图片，单 Home、Home/Lock 联动和 lock-only 模式均可使用。
@@ -90,7 +90,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 | Version | Release Date | Key Features |
 |---------|-------------|--------------|
-| 1.0.1   | 2026-07-11  | Prepared queue、Tag 语义、动态路由、周期任务与 Lock-only 修复 |
+| 1.2.3   | 2026-07-11  | Prepared queue、Tag 语义、动态路由、周期任务与 Lock-only 修复 |
+| 1.2.2   | 2026-06-13  | 网络兜底与独立锁屏去重 |
+| 1.2.1   | 2026-06-13  | 启动稳定性与周期任务修复 |
+| 1.0.1   | 2026-06-15  | 自动换壁纸调度修复（历史标签） |
 | 1.0.0   | 2026-06-15  | 首次公开发布 + 双图 loading / 自动更新 / CI 修复 |
 
 ---
