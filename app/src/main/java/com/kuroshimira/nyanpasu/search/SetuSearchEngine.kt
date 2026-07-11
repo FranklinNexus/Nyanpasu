@@ -59,54 +59,82 @@ internal object SetuSearchEngine {
     }
 
     private suspend fun searchWithRoute(searchCtx: Context, primaryR18: Int, route: NetworkRoute): String {
-        val normalized =
-            if (searchCtx.strictTags.isEmpty() && searchCtx.softTags.isNotEmpty()) {
-                searchCtx.copy(strictTags = searchCtx.softTags, softTags = emptyArray())
-            } else {
-                searchCtx
+        val budget = SearchTierBudget(SearchTierBudget.TOTAL_MS)
+        if (searchCtx.strictTags.isEmpty()) {
+            if (searchCtx.softTags.isNotEmpty()) {
+                val preferredCtx =
+                    searchCtx.copy(
+                        strictTags = searchCtx.softTags,
+                        softTags = emptyArray(),
+                    )
+                val preferredVariants =
+                    (
+                        TagExpander.expand(searchCtx.softTags) +
+                            searchCtx.softTags.flatMap { TagExpander.expand(arrayOf(it)) }
+                    ).distinct().take(MAX_PREFERRED_VARIANTS)
+                val noStyleProfile = listOf(FetchProfile(SliderMode.OFF))
+                budget.run(SearchTierBudget.PREFERRED_FRESH_MS) {
+                    firstNonEmpty(
+                        preferredCtx,
+                        primaryR18,
+                        preferredVariants,
+                        noStyleProfile,
+                        searchCtx.recentUrls,
+                        preferFresh = true,
+                        attemptsPerCell = 1,
+                        route,
+                    )
+                }?.let { return it }
+                budget.run(SearchTierBudget.PREFERRED_ANY_MS) {
+                    firstNonEmpty(
+                        preferredCtx,
+                        primaryR18,
+                        preferredVariants,
+                        noStyleProfile,
+                        searchCtx.recentUrls,
+                        preferFresh = false,
+                        attemptsPerCell = 1,
+                        route,
+                    )
+                }?.let { return it }
             }
-        if (normalized.strictTags.isEmpty()) {
-            return fallbackUntagged(normalized, primaryR18, normalized.recentUrls, route)
+            return budget.run(SearchTierBudget.TOTAL_MS) {
+                fallbackUntagged(searchCtx, primaryR18, searchCtx.recentUrls, route)
+            } ?: ""
         }
 
-        val variants = TagExpander.expand(normalized.strictTags)
-        val sliderAllowed = !TagExpander.isConflictWithSlider(normalized.strictTags)
+        val variants = TagExpander.expand(searchCtx.strictTags)
+        val sliderAllowed = !TagExpander.isConflictWithSlider(searchCtx.strictTags)
         val profileLadder = buildProfileLadder(sliderAllowed, hasStrictTags = true)
-        val recent = normalized.recentUrls
-        val budget = SearchTierBudget(SearchTierBudget.TOTAL_MS)
-
+        val recent = searchCtx.recentUrls
         budget.run(SearchTierBudget.TIER1_MS) {
-            firstNonEmpty(normalized, primaryR18, variants, profileLadder, recent, preferFresh = true, attemptsPerCell = 2, route)
+            firstNonEmpty(searchCtx, primaryR18, variants, profileLadder, recent, preferFresh = true, attemptsPerCell = 1, route)
         }?.let { return it }
 
-        if (normalized.softTags.isNotEmpty()) {
+        if (searchCtx.softTags.isNotEmpty()) {
             budget.run(SearchTierBudget.TIER1A_MS) {
-                searchStrictWithSoftHints(normalized, primaryR18, variants, profileLadder, recent, route)
+                searchStrictWithSoftHints(searchCtx, primaryR18, variants, profileLadder, recent, route)
             }?.let { return it }
         }
 
         budget.run(SearchTierBudget.TIER1B_MS) {
-            firstNonEmpty(normalized, primaryR18, variants, profileLadder, recent, preferFresh = false, attemptsPerCell = 1, route)
+            firstNonEmpty(searchCtx, primaryR18, variants, profileLadder, recent, preferFresh = false, attemptsPerCell = 1, route)
         }?.let { return it }
 
         for (r18 in SearchR18Policy.tierEscalations(primaryR18)) {
             if (!budget.hasTime()) break
             coroutineContext.ensureActive()
             budget.run(SearchTierBudget.TIER2_MS / 2) {
-                firstNonEmpty(normalized, r18, variants, profileLadder, recent, preferFresh = true, attemptsPerCell = 1, route)
+                firstNonEmpty(searchCtx, r18, variants, profileLadder, recent, preferFresh = true, attemptsPerCell = 1, route)
             }?.let { return it }
             budget.run(SearchTierBudget.TIER2_MS / 2) {
-                firstNonEmpty(normalized, r18, variants, profileLadder, recent, preferFresh = false, attemptsPerCell = 1, route)
+                firstNonEmpty(searchCtx, r18, variants, profileLadder, recent, preferFresh = false, attemptsPerCell = 1, route)
             }?.let { return it }
         }
 
-        budget.run(SearchTierBudget.TIER3_MS) {
-            searchSliderOnly(normalized, primaryR18, recent, route)
-        }?.let { return it }
-
-        return budget.run(SearchTierBudget.TIER4_MS) {
-            fallbackUntagged(normalized, primaryR18, recent, route)
-        } ?: ""
+        // Required tags are an explicit user constraint. A timeout/no-match must not silently
+        // replace it with an unrelated slider-only or untagged wallpaper.
+        return ""
     }
 
     private fun buildProfileLadder(sliderAllowed: Boolean, hasStrictTags: Boolean): List<FetchProfile> =
@@ -136,7 +164,7 @@ internal object SetuSearchEngine {
         attemptsPerCell: Int,
         route: NetworkRoute,
     ): String? {
-        for (variant in variants.shuffled()) {
+        for (variant in variants) {
             coroutineContext.ensureActive()
             for (profile in profiles) {
                 repeat(attemptsPerCell) {
@@ -170,7 +198,7 @@ internal object SetuSearchEngine {
         recentUrls: Set<String>,
         route: NetworkRoute,
     ): String? {
-        for (variant in variants.shuffled()) {
+        for (variant in variants) {
             coroutineContext.ensureActive()
             for (profile in profiles) {
                 for (soft in ctx.softTags) {
@@ -299,4 +327,6 @@ internal object SetuSearchEngine {
         }
         return true
     }
+
+    private const val MAX_PREFERRED_VARIANTS = 8
 }

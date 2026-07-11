@@ -21,6 +21,7 @@
     <string name="mode_pure">Pure ☁️</string>
     <string name="mode_mix">Mix 🎲</string>
     <string name="mode_nsfw">NSFW 🔥</string>
+    <string name="style_default_face">( ˶˘ ³˘)</string>
     
     <!-- View Indicators -->
     <string name="indicator_home">主屏预览</string>
@@ -36,11 +37,12 @@
     <string name="schedule_24h">Every 24 Hours</string>
     <string name="schedule_dialog_title">Refresh Frequency</string>
     <string name="schedule_auto_label">Auto: %1$s ▾</string>
+    <string name="schedule_default_label">Auto: Daily 7:00 AM ▾</string>
     
     <!-- Tag Input -->
     <string name="tag_hint">Add tag…</string>
-    <string name="tag_strict_mode">Strict Mode (100%% match)</string>
-    <string name="tag_soft_mode">Soft Mode (20%% chance)</string>
+    <string name="tag_strict_mode">Required match</string>
+    <string name="tag_soft_mode">Preferred match</string>
     
     <!-- Status Messages -->
     <string name="status_waiting">Waiting for magic… (｡•́︿•̀｡)</string>
@@ -49,7 +51,13 @@
     <string name="status_error">Oops! Something went wrong (╥﹏╥)</string>
     <string name="status_refilling">Refilling… 📦</string>
     <string name="status_summoning">Summoning… ⌛</string>
+    <string name="status_searching">Searching…</string>
+    <string name="status_processing">Processing…</string>
+    <string name="status_applying">Applying…</string>
+    <string name="status_saving">Saving…</string>
+    <string name="status_auto_updating">Auto updating…</string>
     <string name="status_cooling_down">Please wait a moment… cooling down ☕</string>
+    <string name="status_target_waiting_for_preview">请先 Refresh 获取壁纸，再应用到主屏或锁屏。</string>
     
     <!-- Wallpaper Update Messages -->
     <string name="wallpaper_updated_home">Home Updated! ✨</string>
@@ -67,8 +75,10 @@
     <string name="status_dual_need_refresh">锁屏壁纸未就绪，请点 Refresh</string>
     <string name="toast_wallpaper_applied">New wallpaper applied! ✨</string>
     <string name="toast_download_failed">下载失败或系统拒绝设置壁纸。请检查网络、更换壁纸权限；华为等机型请关闭杂志锁屏。</string>
-    <string name="toast_strict_mode">Strict Mode 🔒</string>
-    <string name="toast_soft_mode">Soft Mode 🎲</string>
+    <string name="toast_strict_mode">Required Tag 🔒</string>
+    <string name="toast_soft_mode">Preferred Tag 🎲</string>
+    <string name="toast_tag_limit">You can add up to 12 tags.</string>
+    <string name="toast_tag_too_long">A tag can contain up to 80 characters.</string>
     <string name="toast_history_missing">History file not found</string>
     <string name="toast_history_empty">No history available</string>
     <string name="toast_undo_apply_failed">壁纸文件已恢复，但写入系统失败，请检查权限。</string>

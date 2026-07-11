@@ -28,8 +28,7 @@ object WallpaperPipeline {
         lockDownloadFailed: Boolean,
     ): Boolean {
         val dual = WallpaperTargetMode.isDualMode(homeState, lockState)
-        val sync = WallpaperTargetMode.isSyncMode(homeState, lockState)
-        val lockRequired = WallpaperTargetMode.lockRequired(lockState) && (sync || dual)
+        val lockRequired = WallpaperTargetMode.lockRequired(lockState)
         return (!homeRequired || applyResult.homeOk) &&
             (!lockRequired || applyResult.lockOk) &&
             !(dual && lockSearchFailed && lockRequired) &&

@@ -53,6 +53,10 @@ object WallpaperWorkNames {
             it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.ENQUEUED
         }
 
+    /** 仅正在执行的后台 apply 会暂时占用写入资源；受约束/退避的 ENQUEUED 不应锁死手动按钮。 */
+    fun isApplyRunning(infos: List<WorkInfo>): Boolean =
+        infos.any { it.state == WorkInfo.State.RUNNING }
+
     fun isPeriodicApplyRunning(infos: List<WorkInfo>, excludeId: java.util.UUID? = null): Boolean =
         infos.any { it.id != excludeId && it.state == WorkInfo.State.RUNNING }
 }

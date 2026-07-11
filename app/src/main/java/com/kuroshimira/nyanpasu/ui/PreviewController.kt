@@ -119,15 +119,12 @@ class PreviewController(
         photoView.setOnViewTapListener { _, _, _ -> onToggle() }
     }
 
-    fun applyCurrentVisibleToTarget(flag: Int) {
+    fun applyCurrentVisibleToTarget(flag: Int): Boolean {
         val photoView = binding.ivPreview
-        val previewBitmap = (photoView.drawable as? BitmapDrawable)?.bitmap ?: return
+        val previewBitmap = (photoView.drawable as? BitmapDrawable)?.bitmap ?: return false
         val sourceFile = wallpaperFileForFlag(flag)
         if (!sourceFile.exists()) {
-            scope.launch {
-                WallpaperWriteGuard.withWriteLock { applyFromFileLocked(flag) }
-            }
-            return
+            return false
         }
         val refW = previewBitmap.width
         val refH = previewBitmap.height
@@ -136,7 +133,7 @@ class PreviewController(
             scope.launch {
                 WallpaperWriteGuard.withWriteLock { applyFromFileLocked(flag) }
             }
-            return
+            return true
         }
         scope.launch {
             WallpaperWriteGuard.withWriteLock {
@@ -174,6 +171,7 @@ class PreviewController(
                 }
             }
         }
+        return true
     }
 
     fun clearPreviewBitmap() {

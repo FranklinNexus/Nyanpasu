@@ -2,12 +2,19 @@ package com.kuroshimira.nyanpasu.network
 
 import android.util.Log
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
+import java.io.IOException
 
 /**
  * 全应用共享 OkHttp：JSON API 与图片下载共用 UA / Pixiv Referer 规则。
@@ -70,10 +77,16 @@ object AppHttpClient {
             .build()
     }
 
-    suspend fun getString(url: String, headers: Map<String, String> = emptyMap()): String? =
-        withContext(Dispatchers.IO) {
-            getStringBlocking(url, headers)
+    suspend fun getString(url: String, headers: Map<String, String> = emptyMap()): String? {
+        return try {
+            executeString(apiClient.newCall(buildGet(url, headers)))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "GET failed $url: ${e.message}")
+            null
         }
+    }
 
     /** 同一 URL 最多 3 次短退避，应对瞬时断连 / DNS 抖动。 */
     suspend fun getStringResilient(
@@ -100,6 +113,63 @@ object AppHttpClient {
             Log.w(TAG, "GET failed $url: ${e.message}")
             null
         }
+
+    /** OkHttp callback + cancellation bridge，确保协程超时时会真正终止底层 HTTP 请求。 */
+    private suspend fun executeString(call: Call): String? =
+        suspendCancellableCoroutine { continuation ->
+            val startedAt = System.nanoTime()
+            continuation.invokeOnCancellation { cause ->
+                if (cause is TimeoutCancellationException) {
+                    EndpointHealthTracker.record(
+                        call.request().url.toString(),
+                        success = false,
+                        elapsedMs = elapsedMillis(startedAt),
+                    )
+                }
+                call.cancel()
+            }
+            call.enqueue(
+                object : Callback {
+                    override fun onFailure(call: Call, e: IOException) {
+                        if (!call.isCanceled()) Log.w(TAG, "GET failed ${call.request().url}: ${e.message}")
+                        if (!call.isCanceled()) {
+                            EndpointHealthTracker.record(
+                                call.request().url.toString(),
+                                success = false,
+                                elapsedMs = elapsedMillis(startedAt),
+                            )
+                        }
+                        if (continuation.isActive) {
+                            continuation.resumeWith(Result.success(null))
+                        }
+                    }
+
+                    override fun onResponse(call: Call, response: Response) {
+                        val successful = response.isSuccessful
+                        val value =
+                            try {
+                                response.use {
+                                    if (it.isSuccessful) it.body?.string() else null
+                                }
+                            } catch (e: Exception) {
+                                Log.w(TAG, "GET body failed ${call.request().url}: ${e.message}")
+                                null
+                            }
+                        EndpointHealthTracker.record(
+                            call.request().url.toString(),
+                            success = successful && value != null,
+                            elapsedMs = elapsedMillis(startedAt),
+                        )
+                        if (continuation.isActive) {
+                            continuation.resumeWith(Result.success(value))
+                        }
+                    }
+                },
+            )
+        }
+
+    private fun elapsedMillis(startedAtNanos: Long): Long =
+        ((System.nanoTime() - startedAtNanos) / 1_000_000L).coerceAtLeast(0L)
 
     suspend fun probeUrl(url: String): Boolean =
         withContext(Dispatchers.IO) {

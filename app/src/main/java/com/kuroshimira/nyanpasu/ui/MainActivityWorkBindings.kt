@@ -24,7 +24,6 @@ internal class MainActivityWorkBindings(
     private val previewState: PreviewController.State,
     private val preview: () -> PreviewController,
     private val statusHint: () -> StatusHintController,
-    private val scheduleReschedule: () -> Unit,
     private val workInputBuilder: (isUrgent: Boolean, prefetchSlot: String, complementLockOnly: Boolean) -> Data,
     private val syncStoredWallpapersToSystem: () -> Unit,
     private val reconcileDualWallpaperUi: () -> Unit,
@@ -54,6 +53,10 @@ internal class MainActivityWorkBindings(
 
                         override fun manualFailureMessage(outcome: WallpaperJobOutcome): String =
                             when {
+                                outcome.failureKind == com.kuroshimira.nyanpasu.work.WallpaperFailureKind.NO_MATCH ->
+                                    activity.getString(R.string.error_no_results)
+                                outcome.failureKind == com.kuroshimira.nyanpasu.work.WallpaperFailureKind.NETWORK ->
+                                    activity.getString(R.string.error_network)
                                 outcome.isPreApplyFailure() ->
                                     activity.getString(R.string.toast_download_failed)
                                 outcome.applyResult.homeOk &&

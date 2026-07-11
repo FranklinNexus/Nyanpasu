@@ -97,13 +97,13 @@ class WallpaperWorkObserver(
                 workManager.getWorkInfosForUniqueWork(AutoWallpaperScheduler.WORK_PERIODIC).get()
             }
         return WallpaperWorkNames.isApplyUrgentActive(applyInfos) ||
-            WallpaperWorkNames.isApplyUrgentActive(autoInfos) ||
+            WallpaperWorkNames.isApplyRunning(autoInfos) ||
             WallpaperWorkNames.isPeriodicApplyRunning(periodicInfos)
     }
 
     fun isApplyWorkBusyCached(): Boolean =
         WallpaperWorkNames.isApplyUrgentActive(lastApplyUrgentInfos) ||
-            WallpaperWorkNames.isApplyUrgentActive(lastAutoApplyInfos) ||
+            WallpaperWorkNames.isApplyRunning(lastAutoApplyInfos) ||
             WallpaperWorkNames.isPeriodicApplyRunning(lastPeriodicInfos)
 
     fun isComplementWorkBusyCached(): Boolean =
@@ -132,7 +132,7 @@ class WallpaperWorkObserver(
         workManager.getWorkInfosForUniqueWorkLiveData(uniqueWorkName).observe(owner) { infos ->
             if (callbacks.isFinishing()) return@observe
             infos.forEach { info ->
-                if (onWorkTransitionToSuccess("$uniqueWorkName:${info.id}", info.state)) {
+                if (onPeriodicWorkStateChanged("$uniqueWorkName:${info.id}", info)) {
                     callbacks.onPeriodicWorkSucceeded()
                 }
             }
@@ -209,5 +209,22 @@ class WallpaperWorkObserver(
     private fun onWorkTransitionToSuccess(key: String, state: WorkInfo.State): Boolean {
         val prev = trackWorkState(key, state)
         return prev != null && !prev.isFinished && state == WorkInfo.State.SUCCEEDED
+    }
+
+    private fun onPeriodicWorkStateChanged(key: String, info: WorkInfo): Boolean {
+        val previous = trackWorkState(key, info.state)
+        return isPeriodicRunFinishedTransition(previous, info.state, info.runAttemptCount)
+    }
+
+    companion object {
+        /** PeriodicWork 每轮完成后回到 ENQUEUED，不会进入 SUCCEEDED。 */
+        internal fun isPeriodicRunFinishedTransition(
+            previous: WorkInfo.State?,
+            current: WorkInfo.State,
+            runAttemptCount: Int = 0,
+        ): Boolean =
+            previous == WorkInfo.State.RUNNING &&
+                current == WorkInfo.State.ENQUEUED &&
+                runAttemptCount == 0
     }
 }

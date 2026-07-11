@@ -67,7 +67,9 @@ object WallpaperHistory {
             }
 
             val lockFile = WallpaperFiles.lockFile(context)
-            if (WallpaperTargetMode.isDualMode(homeState, lockState) && lockFile.exists() && lockFile.length() > 0L) {
+            if ((WallpaperTargetMode.isDualMode(homeState, lockState) || homeState == 0) &&
+                lockState > 0 && lockFile.exists() && lockFile.length() > 0L
+            ) {
                 lockFile.copyTo(lockBackupFile(filesDir, id), overwrite = true)
                 backed = true
             } else if (lockState >= WallpaperTargetMode.PINK && homeState > 0 && home.exists() && home.length() > 0L) {
@@ -123,7 +125,9 @@ object WallpaperHistory {
                     BitmapFactory.decodeFile(it.absolutePath)
                 }
                 var lockBitmap =
-                    if (WallpaperTargetMode.isDualMode(homeState, lockState) && lockBackup.exists()) {
+                    if ((WallpaperTargetMode.isDualMode(homeState, lockState) || homeState == 0) &&
+                        lockState > 0 && lockBackup.exists()
+                    ) {
                         BitmapFactory.decodeFile(lockBackup.absolutePath)
                     } else {
                         null
@@ -167,6 +171,9 @@ object WallpaperHistory {
         }
 
         if (outcome == UndoResult.Restored) {
+            // History does not persist source identity yet. Clearing is safer than keeping the
+            // URL of the wallpaper that was just undone and deduplicating against the wrong image.
+            WallpaperPrefs.clearHomeSourceUrl(WallpaperPrefs.prefs(context))
             synchronized(lock) {
                 ensureLoaded(context)
                 if (stack.removeIf { it.id == entry.id }) {

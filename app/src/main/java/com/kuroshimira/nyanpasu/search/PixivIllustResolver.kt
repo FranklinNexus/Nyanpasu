@@ -3,11 +3,12 @@ package com.kuroshimira.nyanpasu.search
 import android.util.Log
 import com.kuroshimira.nyanpasu.network.AppHttpClient
 import com.kuroshimira.nyanpasu.network.WallpaperUrlPolicy
+import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
 
 /**
  * 将 Pixiv 作品 ID 解析为可直接下载的高清图 URL。
- * 优先官方 Ajax（regular/original），失败时用公共镜像线路兜底。
+ * API 已给出 regular URL 时直接交给下载器做路由/镜像回退，避免重复探测。
  */
 object PixivIllustResolver {
 
@@ -25,24 +26,21 @@ object PixivIllustResolver {
         preferMirrorFirst: Boolean = false,
     ): String {
         if (fallback.isNotEmpty() && WallpaperUrlPolicy.isAllowed(fallback)) {
-            if (AppHttpClient.probeUrl(fallback)) {
-                Log.d(TAG, "use lolicon regular url")
-                return fallback
-            }
-            Log.d(TAG, "lolicon regular probe failed, resolving pid=$pixivId")
+            // 下载器自身会做镜像回退；预先 HEAD/Range 探测只会重复网络等待。
+            Log.d(TAG, "use lolicon regular url")
+            return fallback
         }
         if (pixivId <= 0L) return fallback
         if (preferMirrorFirst) {
-            resolveViaMirror(pixivId)?.let { return it }
+            mirrorUrl(pixivId)?.let { return it }
             resolveViaAjax(pixivId)?.let { return it }
         } else {
             resolveViaAjax(pixivId)?.let { resolved ->
-                if (WallpaperUrlPolicy.isAllowed(resolved) && AppHttpClient.probeUrl(resolved)) {
+                if (WallpaperUrlPolicy.isAllowed(resolved)) {
                     return resolved
                 }
-                Log.d(TAG, "ajax url probe failed, trying mirrors")
             }
-            resolveViaMirror(pixivId)?.let { return it }
+            mirrorUrl(pixivId)?.let { return it }
         }
         return fallback
     }
@@ -62,20 +60,14 @@ object PixivIllustResolver {
             listOf("regular", "original")
                 .mapNotNull { key -> urls.optString(key, "").takeIf { it.isNotEmpty() } }
                 .firstOrNull()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.w(TAG, "ajax illust $pixivId: ${e.message}")
             null
         }
     }
 
-    private suspend fun resolveViaMirror(pixivId: Long): String? {
-        val candidates = MIRROR_TEMPLATES.map { it.format(pixivId) }.shuffled()
-        for (url in candidates) {
-            if (AppHttpClient.probeUrl(url)) {
-                Log.d(TAG, "mirror ok pixiv=$pixivId")
-                return url
-            }
-        }
-        return null
-    }
+    private fun mirrorUrl(pixivId: Long): String? =
+        MIRROR_TEMPLATES.shuffled().firstOrNull()?.format(pixivId)
 }

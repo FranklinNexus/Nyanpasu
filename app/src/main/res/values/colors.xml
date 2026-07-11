@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- V18.0 Porcelain White 主题色 -->
-    <color name="brand_pink">#FF80AB</color>
+    <color name="brand_pink">#B93667</color>
     <color name="brand_pink_dim">#FFB2DD</color>
     <color name="brand_pink_dark">#C94F7C</color>
     
-    <color name="brand_blue">#64B5F6</color>
+    <color name="brand_blue">#1769AA</color>
 
     <!-- 背景系统 -->
     <color name="app_background">#F8F9FA</color>
@@ -14,7 +14,7 @@
     <!-- 文本系统 -->
     <color name="text_primary">#2D2D2D</color>
     <color name="text_secondary">#757575</color>
-    <color name="text_hint">#BDBDBD</color>
+    <color name="text_hint">#6F7479</color>
 
     <!-- 辅助色 -->
     <color name="divider">#EEEEEE</color>

@@ -27,12 +27,14 @@ class ScheduleUiController(
     }
 
     fun refreshOnColdStart() {
-        rescheduleIfEnabled()
+        ensureScheduleIfEnabled()
         callbacks.onColdStartRefillPrefetch()
     }
 
     fun refreshAfterPrefsChanged() {
-        rescheduleIfEnabled()
+        if (binding.switchDaily.isChecked && callbacks.homeState() == 0 && callbacks.lockState() == 0) {
+            rescheduleIfEnabled()
+        }
         callbacks.onPrefsChangedInvalidatePrefetch()
     }
 
@@ -90,6 +92,16 @@ class ScheduleUiController(
             ).show()
         } else {
             reportResult(AutoWallpaperScheduler.schedule(activity))
+        }
+    }
+
+    /** 冷启动只校验目标并确保任务存在，不重置已运行中的周期。 */
+    private fun ensureScheduleIfEnabled() {
+        if (!binding.switchDaily.isChecked) return
+        if (callbacks.homeState() == 0 && callbacks.lockState() == 0) {
+            rescheduleIfEnabled()
+        } else {
+            AutoWallpaperScheduler.scheduleIfEnabled(activity)?.let { reportResult(it) }
         }
     }
 

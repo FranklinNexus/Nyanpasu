@@ -26,4 +26,34 @@ class ImageUrlFallbackTest {
         assertTrue(list.contains(url))
         assertTrue(list.any { it.contains("i.pixiv.re") })
     }
+
+    @Test
+    fun candidates_canPreferProxyForRestrictedNetwork() {
+        val url = "https://i.pximg.net/img-original/img/2024/01/01/12345_p0.jpg"
+        val list = ImageUrlFallback.candidates(url, preferPixivProxyFirst = true)
+        assertTrue(list.first().contains("i.pixiv.re"))
+        assertEquals(url, list.last())
+    }
+
+    @Test
+    fun candidates_limitedProxyFirstStillKeepsOfficialFallback() {
+        val url = "https://i.pximg.net/img-original/img/2024/01/01/12345_p0.jpg"
+        val list =
+            ImageUrlFallback.candidates(
+                url,
+                preferPixivProxyFirst = true,
+                maxCandidates = 3,
+            )
+        assertEquals(3, list.size)
+        assertTrue(list.first().contains("i.pixiv.re"))
+        assertEquals(url, list.last())
+    }
+
+    @Test
+    fun candidates_limitedDirectFirstKeepsOfficialAtFront() {
+        val url = "https://i.pximg.net/img-original/img/2024/01/01/12345_p0.jpg"
+        val list = ImageUrlFallback.candidates(url, maxCandidates = 3)
+        assertEquals(3, list.size)
+        assertEquals(url, list.first())
+    }
 }

@@ -20,6 +20,7 @@ jobs:
       KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
       KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
       KEYSTORE_FILE: release.jks
+      EXPECTED_CERT_SHA256: a470ae44aa9ecce62b533c38c0cd3d372190610c9f30c2288a6f8293a843c262
 
     steps:
     - name: 📥 Checkout code
@@ -82,7 +83,26 @@ jobs:
           echo "::error::Release APK is unsigned or missing."
           exit 1
         fi
-        jarsigner -verify -verbose "$APK" | head -n 5
+
+        APKSIGNER=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner -print | sort -V | tail -n 1)
+        if [ -z "$APKSIGNER" ] || [ ! -x "$APKSIGNER" ]; then
+          echo "::error::Android apksigner was not found."
+          exit 1
+        fi
+        AAPT="$(dirname "$APKSIGNER")/aapt"
+        VERSION="${GITHUB_REF_NAME#v}"
+        BADGING=$("$AAPT" dump badging "$APK" | head -n 1)
+        echo "$BADGING"
+        if ! grep -Fq "versionName='$VERSION'" <<< "$BADGING"; then
+          echo "::error::APK versionName does not match tag $GITHUB_REF_NAME."
+          exit 1
+        fi
+
+        "$APKSIGNER" verify --verbose --print-certs "$APK" | tee apksigner.txt
+        if ! grep -Fqi "certificate SHA-256 digest: $EXPECTED_CERT_SHA256" apksigner.txt; then
+          echo "::error::APK signer does not match the existing release certificate."
+          exit 1
+        fi
         echo "Built: $APK"
 
     - name: 📝 Extract Release Notes

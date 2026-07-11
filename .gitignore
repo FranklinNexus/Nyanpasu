@@ -18,6 +18,7 @@ release/
 
 # Gradle files
 .gradle/
+.kotlin/
 build/
 .out/
 
@@ -49,6 +50,7 @@ render.experimental.xml
 *.key
 release.properties
 keystore.properties
+.tmp-*-keystore.properties
 
 # External native build folder generated in Android Studio 2.2 and later
 .externalNativeBuild
