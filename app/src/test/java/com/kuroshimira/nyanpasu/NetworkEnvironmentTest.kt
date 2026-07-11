@@ -9,20 +9,20 @@ import org.junit.Test
 class NetworkEnvironmentTest {
 
     @Test
-    fun restricted_prefersDomesticMirrorFirst() {
+    fun restricted_startsOfficialAndLearnsFromHealth() {
         val order = NetworkEnvironment.loliconMirrorOrder(NetworkRoute.RESTRICTED)
-        assertTrue(order.first().contains("yetal"))
+        assertTrue(order.first().contains("lolicon"))
     }
 
     @Test
-    fun vpn_prefersDomesticMirrorFirst() {
+    fun vpnDoesNotGuessCountryFromTransport() {
         val order = NetworkEnvironment.loliconMirrorOrder(NetworkRoute.VPN)
-        assertTrue(order.first().contains("yetal"))
+        assertTrue(order.first().contains("lolicon"))
     }
 
     @Test
-    fun vpn_prefersPixivMirror() {
-        assertTrue(NetworkEnvironment.preferPixivMirrorFirst(NetworkRoute.VPN))
+    fun vpn_doesNotForcePixivMirror() {
+        assertEquals(false, NetworkEnvironment.preferPixivMirrorFirst(NetworkRoute.VPN))
     }
 
     @Test

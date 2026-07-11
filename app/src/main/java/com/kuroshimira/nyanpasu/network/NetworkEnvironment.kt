@@ -7,8 +7,9 @@ import android.net.NetworkCapabilities
 /** 当前网络路由：用于镜像顺序、超时与 Pixiv 解析策略。 */
 enum class NetworkRoute {
     OFFLINE,
-    /** 有 INTERNET 但未 VALIDATED：大陆直连 / 弱网常见，不宜过早放弃。 */
+    /** 有 INTERNET 但未 VALIDATED：登录页、受限路由或弱网常见，不宜过早放弃。 */
     RESTRICTED,
+    METERED,
     VPN,
     NORMAL,
 }
@@ -22,6 +23,19 @@ object NetworkEnvironment {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         val network = cm.activeNetwork ?: return NetworkRoute.OFFLINE
         val caps = cm.getNetworkCapabilities(network) ?: return NetworkRoute.OFFLINE
+        val transportKey =
+            listOf(
+                NetworkCapabilities.TRANSPORT_VPN,
+                NetworkCapabilities.TRANSPORT_WIFI,
+                NetworkCapabilities.TRANSPORT_CELLULAR,
+                NetworkCapabilities.TRANSPORT_ETHERNET,
+            ).filter(caps::hasTransport).joinToString(",")
+        val proxyKey = cm.defaultProxy?.let { "${it.host}:${it.port}" }.orEmpty()
+        EndpointHealthTracker.switchSession(
+            "$network|transport=$transportKey|validated=" +
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) +
+                "|proxy=$proxyKey",
+        )
         if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
             return NetworkRoute.OFFLINE
         }
@@ -29,25 +43,27 @@ object NetworkEnvironment {
             return NetworkRoute.VPN
         }
         if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
-            return NetworkRoute.NORMAL
+            return if (cm.isActiveNetworkMetered) NetworkRoute.METERED else NetworkRoute.NORMAL
         }
         return NetworkRoute.RESTRICTED
     }
 
-    /** Lolicon API 镜像尝试顺序。VPN 下仍优先 yetal（大陆常见：梯子不接管 App 流量）。 */
+    /** 不按 VPN 国家猜路由；冷启动从官方源开始，随后由实测健康度重排。 */
     fun loliconMirrorOrder(route: NetworkRoute): List<String> =
-        when (route) {
-            NetworkRoute.RESTRICTED, NetworkRoute.VPN ->
-                listOf(YETAL, LOLICON)
-            NetworkRoute.NORMAL ->
-                listOf(LOLICON, YETAL)
-            NetworkRoute.OFFLINE ->
-                listOf(YETAL, LOLICON)
-        }
+        EndpointHealthTracker.rank(
+            when (route) {
+                NetworkRoute.RESTRICTED,
+                NetworkRoute.VPN,
+                NetworkRoute.METERED,
+                NetworkRoute.NORMAL,
+                NetworkRoute.OFFLINE
+                -> listOf(LOLICON, YETAL)
+            },
+        )
 
-    /** 大陆/弱验证/VPN 网络优先走 pixiv 反代，避免 Ajax 返回 pximg 直连链。 */
+    /** 仅未验证网络以镜像为冷启动先验；VPN 不等同于某个国家或固定分流规则。 */
     fun preferPixivMirrorFirst(route: NetworkRoute): Boolean =
-        route == NetworkRoute.RESTRICTED || route == NetworkRoute.VPN
+        route == NetworkRoute.RESTRICTED
 
     fun logLabel(route: NetworkRoute): String = route.name.lowercase()
 }

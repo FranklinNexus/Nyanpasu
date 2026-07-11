@@ -12,7 +12,7 @@ class BootReceiver : BroadcastReceiver() {
                 AutoWallpaperScheduler.scheduleIfEnabled(context.applicationContext)
             }
             Intent.ACTION_MY_PACKAGE_REPLACED -> {
-                if (intent.data?.schemeSpecificPart != context.packageName) return
+                // 广播只发给被替换的应用，通常不携带 data；不要因 null 跳过恢复调度。
                 AutoWallpaperScheduler.scheduleIfEnabled(context.applicationContext)
             }
         }

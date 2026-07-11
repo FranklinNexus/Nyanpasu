@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [Unreleased]
+
+## [1.0.1] - 2026-07-11
+
+### Added
+- 新增 A/B prepared wallpaper 队列：手动与自动更新优先离线消费已下载图片，单 Home、Home/Lock 联动和 lock-only 模式均可使用。
+- 新增统一图片质量评分，按分辨率、裁切保留率、资源档位、文件体积与动图格式筛选多 API 结果。
+- 新增当前网络会话内的 endpoint 健康度、延迟 EWMA、短时熔断与 metered 网络资源降档。
+- Refresh 增加 Searching、Downloading、Processing、Applying、Saving 阶段进度。
+
+### Changed
+- Required Tag 始终是硬约束；无结果时保留当前壁纸并明确返回 no-match，不再静默换成无关图片。
+- Preferred Tag 先搜索完整组合和单 Tag，再有界回退到无标签结果；Tag 改为有序 JSON 存储并限制数量/长度。
+- 多图模式并行下载主图与搜索锁屏图；API 使用 550ms hedge，primary 快速 miss 时立即启动 fallback。
+- VPN 不再被当作国家判断依据；官方源和镜像按当前网络中的真实成功率与延迟动态排序。
+
+### Fixed
+- Refresh 按钮不再被排队中的自动任务静默禁用；手动请求会暂停预取/自动任务并立即给出按压反馈。
+- 壁纸写入移出主线程，图片下载与搜索增加总时限并移除重复探测/双重重试。
+- 6/12/24 小时任务冷启动不再重置计时，普通失败也不再把 PeriodicWork 永久置为 `FAILED`。
+- 修复 Daily 回退延迟误传绝对时间、自续链取消当前 Worker、升级后不恢复调度及精确闹钟异常问题。
+- 自动更新关闭时会取消已排队的自动 apply，不影响用户正在执行的手动 Refresh。
+- 修复 lock-only 返回成功却未写入 `FLAG_LOCK`，以及预取 lock 文件被误判为已经应用的问题。
+- 修复 Danbooru `order:random` 当前稳定返回 500，以及 Gelbooru 多 Tag 被拼成单个下划线 Tag 的问题。
+- 预取文件与 fingerprint 改为同一 consumer 提交，提交前后重新校验设置；fingerprint 使用保序结构的 SHA-256。
+- 补齐主要控件无障碍描述、触控尺寸与按压态，修正浅色界面对比度和夜间主题混用。
+
+---
+
 ## [1.0.0] - 2026-06-15
 
 ### 🐛 Fixed
@@ -45,8 +74,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [Unreleased]
-
 ### Planned
 - [ ] Help/Tutorial page for first-time users
 - [ ] Share wallpaper feature
@@ -63,6 +90,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 | Version | Release Date | Key Features |
 |---------|-------------|--------------|
+| 1.0.1   | 2026-07-11  | Prepared queue、Tag 语义、动态路由、周期任务与 Lock-only 修复 |
 | 1.0.0   | 2026-06-15  | 首次公开发布 + 双图 loading / 自动更新 / CI 修复 |
 
 ---

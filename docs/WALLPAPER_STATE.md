@@ -26,9 +26,10 @@
 
 | 动作 | 行为 |
 |------|------|
-| Refresh | 永远联网搜新图，不用预取 Instant Load |
-| 预取 buffer | 仅单图模式；双图模式必须 urgent 下载 |
-| 自动换壁纸 | 与 Refresh 同一 pipeline |
+| Refresh | 优先消费 fingerprint 匹配的 prepared item；cache miss 才联网 |
+| 预取 buffer | 所有单图模式（Home-only、Lock-only、同色联动）维护 A/B 队列 |
+| 自动换壁纸 | 与 Refresh 共用 prepared-first pipeline；无网时仍可应用本地 item |
+| 异色双图 | 当前走并行冷路径；未来需要成对 manifest，不能消费单图槽 |
 
 ## 系统不变量
 
@@ -36,8 +37,10 @@
 - **I2** 双图模式 ⇒ apply 必须带 `lockBitmap`
 - **I3** 任何写盘/apply ⇒ 在 `WallpaperWriteGuard` 内
 - **I4** 双图预览锁屏 ⇒ 不 fallback 到 home 文件
-- **I5** Refresh ⇒ 不走 prefetch promote
+- **I5** prepared item 的 fingerprint 必须与实时设置完全一致
+- **I6** Lock 开启 ⇒ `lockOk` 必须为 true，Lock-only 也不能被默认成功值绕过
 - **I7** 从联动切到异色双图 ⇒ 清除相同 lock 文件，并下载第二张
+- **I8** 周期 Worker 普通失败 ⇒ 本轮结束但 PeriodicWork 保持可调度
 
 ## 代码入口
 
@@ -45,3 +48,5 @@
 - 编排：`WallpaperJobRunner` / `WallpaperWorker`
 - 不变量：`WallpaperPipeline`
 - Apply：`WallpaperApplier.applyForStates`
+- Prepared 消费：`PreparedWallpaperApplier`
+- 后台补槽：`BackgroundPrefetchScheduler`

@@ -1,6 +1,7 @@
 package com.kuroshimira.nyanpasu.work
-import com.kuroshimira.nyanpasu.network.AppHttpClient
 import com.kuroshimira.nyanpasu.network.ImageUrlFallback
+import com.kuroshimira.nyanpasu.network.EndpointHealthTracker
+import com.kuroshimira.nyanpasu.network.NetworkEnvironment
 import com.kuroshimira.nyanpasu.network.NetworkImageLoader
 import com.kuroshimira.nyanpasu.network.NetworkStatus
 import com.kuroshimira.nyanpasu.network.WallpaperUrlPolicy
@@ -13,29 +14,35 @@ import com.kuroshimira.nyanpasu.wallpaper.WallpaperWriteGuard
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.drawable.BitmapDrawable
 import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.work.workDataOf
 import coil.ImageLoader
 import coil.request.ImageRequest
 import coil.request.SuccessResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import okhttp3.Request
+import kotlinx.coroutines.withTimeoutOrNull
 
 class WallpaperWorker(appContext: Context, workerParams: WorkerParameters) :
     CoroutineWorker(appContext, workerParams) {
 
     companion object {
-        private const val DOWNLOAD_RETRY = 3
-        private const val DOWNLOAD_RETRY_DELAY_MS = 800L
+        private const val DOWNLOAD_TOTAL_TIMEOUT_MS = 40_000L
+        private const val DOWNLOAD_CANDIDATE_TIMEOUT_MS = 13_000L
+        private const val MAX_DOWNLOAD_CANDIDATES = 3
         private const val TAG = "WallpaperWorker"
+        const val PROGRESS_PHASE = "PROGRESS_PHASE"
+        const val PHASE_SEARCHING = "SEARCHING"
+        const val PHASE_DOWNLOADING = "DOWNLOADING"
+        const val PHASE_PROCESSING = "PROCESSING"
+        const val PHASE_APPLYING = "APPLYING"
+        const val PHASE_SAVING = "SAVING"
 
         @Volatile
         private var imageLoaderInstance: ImageLoader? = null
@@ -46,6 +53,12 @@ class WallpaperWorker(appContext: Context, workerParams: WorkerParameters) :
                     NetworkImageLoader.forApp(context.applicationContext).also { imageLoaderInstance = it }
             }
         }
+
+        internal fun shouldCompleteSuccessfully(
+            outcomeOk: Boolean,
+            periodic: Boolean,
+            dailyChain: Boolean,
+        ): Boolean = outcomeOk || periodic || dailyChain
     }
 
     override suspend fun doWork(): Result {
@@ -54,6 +67,7 @@ class WallpaperWorker(appContext: Context, workerParams: WorkerParameters) :
         val bufferSlot = inputData.getString("BUFFER_SLOT") ?: "a"
 
         val prefs = WallpaperPrefs.prefs(applicationContext)
+        val manualGenerationAtStart = WallpaperPrefs.readManualRefreshGeneration(prefs)
         if (isAuto && !WallpaperPrefs.isAutoUpdateEnabled(prefs)) {
             Log.d(TAG, "Skipped: auto update disabled")
             return Result.success()
@@ -79,7 +93,7 @@ class WallpaperWorker(appContext: Context, workerParams: WorkerParameters) :
             }
             if (!NetworkStatus.shouldAttemptNetworkWork(applicationContext)) {
                 Log.w(TAG, "Complement skipped: no usable network")
-                return Result.failure()
+                return Result.failure(WallpaperJobOutcome.networkUnavailable().toWorkData())
             }
             if (WallpaperWriteGuard.isWriteInProgress()) {
                 return Result.retry()
@@ -106,14 +120,42 @@ class WallpaperWorker(appContext: Context, workerParams: WorkerParameters) :
             }
         }
 
-        if (isUrgent && WallpaperWriteGuard.isWriteInProgress()) {
-            Log.d(TAG, "Write in progress, retry later")
-            return Result.retry()
+        // 手动请求代表用户刚刚主动换过图，本轮自动任务视为已满足，直接进入下一周期。
+        if (isAuto && isManualApplyActive()) {
+            return completeAutoSuperseded()
         }
 
-        if (isUrgent && !isAuto && (isPeriodicApplyRunning() || isAutoApplyActive())) {
-            Log.d(TAG, "Another apply work active, defer manual")
-            return Result.retry()
+        val canConsumePrepared =
+            isUrgent &&
+                (isAuto || tags.contains(WallpaperWorkNames.TAG_MANUAL_REFRESH))
+        if (canConsumePrepared) {
+            setProgress(workDataOf(PROGRESS_PHASE to PHASE_APPLYING))
+            val preparedOutcome =
+                try {
+                    PreparedWallpaperApplier.tryApply(context = applicationContext) {
+                        !isAuto ||
+                            WallpaperPrefs.readManualRefreshGeneration(prefs) == manualGenerationAtStart
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.e(TAG, "Prepared wallpaper apply failed; continuing with network path", e)
+                    null
+                }
+            preparedOutcome?.let { outcome ->
+                val output = outcome.toWorkData()
+                Log.d(TAG, "Prepared wallpaper consumed; network cold path skipped")
+                if (isAuto) {
+                    AutoUpdateNotifier.showJobResult(applicationContext, outcome)
+                    AutoWallpaperScheduler.onAutoWorkCompleted(applicationContext, tags)
+                }
+                if (outcome.ok) BackgroundPrefetchScheduler.refillEmpty(applicationContext)
+                return resultForCompletedOutcome(outcome, output)
+            }
+        }
+
+        if (isAuto && WallpaperPrefs.readManualRefreshGeneration(prefs) != manualGenerationAtStart) {
+            return completeAutoSuperseded()
         }
 
         if (isUrgent && isAuto && shouldDeferAutoApply()) {
@@ -127,7 +169,7 @@ class WallpaperWorker(appContext: Context, workerParams: WorkerParameters) :
                 AutoUpdateNotifier.recordFailure(applicationContext)
                 return Result.retry()
             }
-            return Result.failure()
+            return Result.failure(WallpaperJobOutcome.networkUnavailable().toWorkData())
         }
 
         if (!isAuto && !isUrgent && isPrefetchSnapshotStale(prefs)) {
@@ -136,6 +178,7 @@ class WallpaperWorker(appContext: Context, workerParams: WorkerParameters) :
         }
 
         return try {
+            setProgress(workDataOf(PROGRESS_PHASE to PHASE_SEARCHING))
             val outcome = WallpaperJobRunner.run(
                 context = applicationContext,
                 styleValue = params.styleValue,
@@ -148,13 +191,29 @@ class WallpaperWorker(appContext: Context, workerParams: WorkerParameters) :
                 bufferSlot = bufferSlot,
                 recentUrls = WallpaperPrefs.recentUrlsForDedup(prefs),
                 downloadBitmap = { url -> downloadBitmap(imageLoader(applicationContext), url) },
+                canPersist = {
+                    when {
+                        isAuto ->
+                            WallpaperPrefs.readManualRefreshGeneration(prefs) == manualGenerationAtStart
+                        !isUrgent -> !isPrefetchSnapshotStale(prefs)
+                        else -> true
+                    }
+                },
+                onPhase = { phase -> setProgress(workDataOf(PROGRESS_PHASE to phase)) },
             )
             val output = outcome.toWorkData()
+            if (outcome.retryRecommended) return Result.retry()
+            if (outcome.superseded) {
+                return if (isAuto) completeAutoSuperseded(output) else Result.success(output)
+            }
             if (isAuto) {
                 AutoUpdateNotifier.showJobResult(applicationContext, outcome)
                 AutoWallpaperScheduler.onAutoWorkCompleted(applicationContext, tags)
             }
-            if (outcome.ok) Result.success(output) else Result.failure(output)
+            if (outcome.ok && isUrgent) {
+                BackgroundPrefetchScheduler.refillEmpty(applicationContext)
+            }
+            resultForCompletedOutcome(outcome, output)
         } catch (e: CancellationException) {
             Log.d(TAG, "Worker cancelled")
             throw e
@@ -164,7 +223,8 @@ class WallpaperWorker(appContext: Context, workerParams: WorkerParameters) :
                 AutoUpdateNotifier.showFailure(applicationContext)
                 AutoWallpaperScheduler.onAutoWorkCompleted(applicationContext, tags)
             }
-            Result.failure(WallpaperJobOutcome.downloadFailed().toWorkData())
+            val failure = WallpaperJobOutcome.downloadFailed()
+            resultForCompletedOutcome(failure, failure.toWorkData())
         }
     }
 
@@ -220,9 +280,9 @@ class WallpaperWorker(appContext: Context, workerParams: WorkerParameters) :
                 .get()
         }
 
-    private suspend fun isAutoApplyActive(): Boolean {
-        val infos = workInfosFor(WallpaperWorkNames.APPLY_AUTO)
-        return WallpaperWorkNames.isApplyUrgentActive(infos)
+    private suspend fun isManualApplyActive(): Boolean {
+        val infos = workInfosFor(WallpaperWorkNames.APPLY_URGENT)
+        return WallpaperWorkNames.isManualApplyActive(infos)
     }
 
     private suspend fun isPeriodicApplyRunning(): Boolean {
@@ -231,12 +291,10 @@ class WallpaperWorker(appContext: Context, workerParams: WorkerParameters) :
         return WallpaperWorkNames.isPeriodicApplyRunning(infos, excludeId = id)
     }
 
-    /** 自动 / 周期 apply 让位给进行中的写入、手动 urgent 或其它自动任务。 */
+    /** 自动 / 周期 apply 让位给进行中的写入或其它自动任务。手动请求在调用处直接胜出。 */
     private suspend fun shouldDeferAutoApply(): Boolean {
         if (WallpaperWriteGuard.isWriteInProgress()) return true
         if (isPeriodicApplyRunning()) return true
-        val urgentInfos = workInfosFor(WallpaperWorkNames.APPLY_URGENT)
-        if (WallpaperWorkNames.isManualApplyActive(urgentInfos)) return true
         if (isDailyChainAutoRun()) return false
         val autoInfos = workInfosFor(WallpaperWorkNames.APPLY_AUTO)
         return autoInfos.any {
@@ -245,8 +303,40 @@ class WallpaperWorker(appContext: Context, workerParams: WorkerParameters) :
         }
     }
 
+    private fun completeAutoSuperseded(output: androidx.work.Data = androidx.work.Data.EMPTY): Result {
+        Log.d(TAG, "Auto apply superseded by manual refresh")
+        AutoWallpaperScheduler.onAutoWorkCompleted(applicationContext, tags)
+        return Result.success(output)
+    }
+
+    /** Periodic/Daily workers must stay schedulable after an ordinary job failure. */
+    private fun resultForCompletedOutcome(
+        outcome: WallpaperJobOutcome,
+        output: androidx.work.Data,
+    ): Result =
+        if (shouldCompleteSuccessfully(outcome.ok, isPeriodicAutoRun(), isDailyChainAutoRun())) {
+            Result.success(output)
+        } else {
+            Result.failure(output)
+        }
+
     private suspend fun downloadBitmap(loader: ImageLoader, url: String): Bitmap? {
-        val candidates = ImageUrlFallback.candidates(url)
+        setProgress(workDataOf(PROGRESS_PHASE to PHASE_DOWNLOADING))
+        return withTimeoutOrNull(DOWNLOAD_TOTAL_TIMEOUT_MS) {
+            downloadBitmapWithinBudget(loader, url)
+        }.also {
+            if (it == null) Log.e(TAG, "download failed or timed out after ${DOWNLOAD_TOTAL_TIMEOUT_MS}ms")
+        }
+    }
+
+    private suspend fun downloadBitmapWithinBudget(loader: ImageLoader, url: String): Bitmap? {
+        val route = NetworkEnvironment.classify(applicationContext)
+        val candidates =
+            ImageUrlFallback.candidates(
+                url,
+                preferPixivProxyFirst = NetworkEnvironment.preferPixivMirrorFirst(route),
+                maxCandidates = MAX_DOWNLOAD_CANDIDATES,
+            )
         if (candidates.isEmpty()) {
             Log.e(TAG, "download blocked: no allowed candidates")
             return null
@@ -254,16 +344,18 @@ class WallpaperWorker(appContext: Context, workerParams: WorkerParameters) :
         val maxDim = ImageProcessor.maxDownloadDimension(applicationContext)
         for (candidate in candidates) {
             val shortUrl = if (candidate.length > 96) candidate.take(96) + "…" else candidate
-            for (attempt in 0 until DOWNLOAD_RETRY) {
-                downloadViaCoil(loader, candidate, maxDim)?.let {
-                    Log.d(TAG, "download ok via coil $shortUrl")
-                    return it
-                }
-                downloadViaOkHttp(candidate, maxDim)?.let {
-                    Log.d(TAG, "download ok via okhttp $shortUrl")
-                    return it
-                }
-                if (attempt < DOWNLOAD_RETRY - 1) delay(DOWNLOAD_RETRY_DELAY_MS)
+            val startedAt = System.nanoTime()
+            val bitmap = withTimeoutOrNull(DOWNLOAD_CANDIDATE_TIMEOUT_MS) {
+                downloadViaCoil(loader, candidate, maxDim)
+            }
+            EndpointHealthTracker.record(
+                candidate,
+                success = bitmap != null,
+                elapsedMs = ((System.nanoTime() - startedAt) / 1_000_000L).coerceAtLeast(0L),
+            )
+            bitmap?.let {
+                Log.d(TAG, "download ok via coil $shortUrl")
+                return it
             }
             Log.w(TAG, "download candidate failed: $shortUrl")
         }
@@ -292,19 +384,4 @@ class WallpaperWorker(appContext: Context, workerParams: WorkerParameters) :
         }
     }
 
-    private suspend fun downloadViaOkHttp(url: String, maxDim: Int): Bitmap? =
-        withContext(Dispatchers.IO) {
-            try {
-                val request = Request.Builder().url(url).get().build()
-                AppHttpClient.imageClient.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) return@withContext null
-                    val bytes = response.body?.bytes() ?: return@withContext null
-                    val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@withContext null
-                    ImageProcessor.downscaleIfNeeded(decoded, maxDim)
-                }
-            } catch (e: Exception) {
-                Log.w(TAG, "okhttp download failed $url: ${e.message}")
-                null
-            }
-        }
 }

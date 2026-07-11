@@ -1,10 +1,12 @@
 package com.kuroshimira.nyanpasu.ui
 
 import android.content.ContentValues
+import android.annotation.SuppressLint
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.os.Environment
 import android.provider.MediaStore
+import android.view.MotionEvent
 import android.view.View
 import android.view.animation.OvershootInterpolator
 import android.widget.Toast
@@ -43,6 +45,22 @@ class WallpaperUiController(
             .setDuration(300)
             .setInterpolator(OvershootInterpolator())
             .start()
+    }
+
+    /** 点击前即时缩放，ACTION_UP 后的 click 动画不再是用户看到的第一帧反馈。 */
+    @SuppressLint("ClickableViewAccessibility")
+    fun installPressFeedback(vararg views: View) {
+        views.forEach { view ->
+            view.setOnTouchListener { touched, event ->
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN ->
+                        touched.animate().scaleX(0.94f).scaleY(0.94f).setDuration(70L).start()
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+                        touched.animate().scaleX(1f).scaleY(1f).setDuration(110L).start()
+                }
+                false
+            }
+        }
     }
 
     fun updateKaomoji(progress: Int) {

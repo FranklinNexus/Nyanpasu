@@ -12,17 +12,28 @@ object ImageUrlFallback {
             "pixiv.yuki.sh",
         )
 
-    fun candidates(primary: String): List<String> {
+    fun candidates(
+        primary: String,
+        preferPixivProxyFirst: Boolean = false,
+        maxCandidates: Int = Int.MAX_VALUE,
+    ): List<String> {
         if (primary.isBlank()) return emptyList()
-        val ordered = linkedSetOf(primary.trim())
-        val uri = Uri.parse(primary)
+        val trimmed = primary.trim()
+        val ordered = linkedSetOf<String>()
+        val uri = Uri.parse(trimmed)
         val host = uri.host?.lowercase().orEmpty()
-        val path = uri.encodedPath?.takeIf { it.isNotEmpty() } ?: return filterAllowed(ordered)
+        val path = uri.encodedPath?.takeIf { it.isNotEmpty() }
+        if (path == null) return filterAllowed(listOf(trimmed)).take(maxCandidates.coerceAtLeast(0))
 
-        if (host.contains("pximg.net") || host.contains("pixiv.net")) {
+        val isOfficialPixiv = host.contains("pximg.net") || host.contains("pixiv.net")
+        if (isOfficialPixiv) {
+            if (!preferPixivProxyFirst) ordered.add(trimmed)
             for (proxy in PIXIV_PROXY_HOSTS) {
                 ordered.add("https://$proxy$path")
             }
+            if (preferPixivProxyFirst) ordered.add(trimmed)
+        } else {
+            ordered.add(trimmed)
         }
         if (host.endsWith(".pixiv.re") || host.endsWith(".pixiv.nl")) {
             val barePath = path
@@ -30,7 +41,15 @@ object ImageUrlFallback {
                 if (host != proxy) ordered.add("https://$proxy$barePath")
             }
         }
-        return filterAllowed(ordered)
+        val allowed = EndpointHealthTracker.rank(filterAllowed(ordered))
+        val limit = maxCandidates.coerceAtLeast(0)
+        if (allowed.size <= limit) return allowed
+        if (!preferPixivProxyFirst || !isOfficialPixiv || trimmed !in allowed || limit == 0) {
+            return allowed.take(limit)
+        }
+        if (limit == 1) return listOf(trimmed)
+        val limited = allowed.take(limit)
+        return if (trimmed in limited) limited else limited.dropLast(1) + trimmed
     }
 
     private fun filterAllowed(urls: Iterable<String>): List<String> =

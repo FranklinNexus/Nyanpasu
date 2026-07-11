@@ -23,29 +23,37 @@ class TagChipController(
 ) {
 
     fun restoreFromPrefs(prefs: SharedPreferences) {
-        val savedTagsSet = prefs.getStringSet(WallpaperPrefs.KEY_SAVED_TAGS, emptySet()) ?: emptySet()
-        savedTagsSet.forEach { entry ->
-            WallpaperPrefs.parseTagEntry(entry)?.let { (name, isStrict) ->
-                addChip(name, isStrict)
-            } ?: addChip(entry, false)
+        WallpaperPrefs.readTagEntries(prefs).forEach { entry ->
+            addChip(entry.name, entry.isStrict)
         }
     }
 
     fun addChip(tagText: String, isStrict: Boolean) {
-        if (tagsMap.containsKey(tagText)) return
-        val lowerTag = tagText.lowercase().trim().replace(" ", "_")
+        val displayTag = tagText.trim()
+        if (displayTag.isEmpty()) return
+        if (displayTag.length > WallpaperPrefs.MAX_TAG_LENGTH) {
+            Toast.makeText(activity, R.string.toast_tag_too_long, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val key = WallpaperPrefs.normalizeTagKey(displayTag)
+        if (tagsMap.keys.any { WallpaperPrefs.normalizeTagKey(it) == key }) return
+        if (tagsMap.size >= WallpaperPrefs.MAX_TAG_COUNT) {
+            Toast.makeText(activity, R.string.toast_tag_limit, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val lowerTag = key
         tagResponses[lowerTag]?.let { onSpeak(it) }
-        tagsMap[tagText] = isStrict
+        tagsMap[displayTag] = isStrict
         val chip = Chip(activity)
-        chip.text = tagText
+        chip.text = displayTag
         chip.isCheckable = true
         chip.isChecked = isStrict
         chip.isCloseIconVisible = true
         updateChipStyle(chip, isStrict)
         chip.setOnClickListener {
             bounceAnimate(it)
-            val newState = !tagsMap[tagText]!!
-            tagsMap[tagText] = newState
+            val newState = !tagsMap[displayTag]!!
+            tagsMap[displayTag] = newState
             chip.isChecked = newState
             updateChipStyle(chip, newState)
             saveToPrefs()
@@ -57,15 +65,17 @@ class TagChipController(
         }
         chip.setOnCloseIconClickListener {
             binding.chipGroupTags.removeView(chip)
-            tagsMap.remove(tagText)
+            tagsMap.remove(displayTag)
             saveToPrefs()
         }
         binding.chipGroupTags.addView(chip)
     }
 
     fun saveToPrefs() {
-        val set = tagsMap.map { WallpaperPrefs.formatTagEntry(it.key, it.value) }.toSet()
-        WallpaperPrefs.prefs(activity).edit().putStringSet(WallpaperPrefs.KEY_SAVED_TAGS, set).apply()
+        WallpaperPrefs.saveTagEntries(
+            WallpaperPrefs.prefs(activity),
+            tagsMap.map { WallpaperPrefs.TagEntry(it.key, it.value) },
+        )
         onTagsChanged()
     }
 

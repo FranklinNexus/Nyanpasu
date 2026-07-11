@@ -78,6 +78,16 @@ class WallpaperPrefsTest {
     }
 
     @Test
+    fun prefetchSnapshotFingerprint_isStructuredAndOrderSensitive() {
+        fun fingerprint(strict: Array<String>, soft: Array<String>) =
+            WallpaperPrefs.prefetchSnapshotFingerprint(50, 0, 1, 0, strict, soft)
+
+        assertTrue(fingerprint(arrayOf("a,b"), emptyArray()) != fingerprint(arrayOf("a", "b"), emptyArray()))
+        assertTrue(fingerprint(emptyArray(), arrayOf("cat", "dog")) != fingerprint(emptyArray(), arrayOf("dog", "cat")))
+        assertTrue(fingerprint(arrayOf(" White Hair "), emptyArray()) == fingerprint(arrayOf("white_hair"), emptyArray()))
+    }
+
+    @Test
     fun readRecentFetchedUrls_mergesLegacySingleUrl() {
         val prefs = fakePrefs(
             WallpaperPrefs.KEY_LAST_FETCHED_URL to "https://a.example/1",

@@ -3,7 +3,7 @@ package com.kuroshimira.nyanpasu.search
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
 
-/** 分层搜索子超时：避免单层 HTTP 风暴占满 JobRunner 90s 总预算。 */
+/** 分层搜索子超时：避免单层 HTTP 风暴占满交互请求的总预算。 */
 internal class SearchTierBudget(totalMs: Long) {
 
     private val deadlineMs = System.currentTimeMillis() + totalMs
@@ -23,12 +23,15 @@ internal class SearchTierBudget(totalMs: Long) {
     }
 
     companion object {
-        const val TOTAL_MS = 75_000L
-        const val TIER1_MS = 35_000L
-        const val TIER1A_MS = 12_000L
-        const val TIER1B_MS = 8_000L
-        const val TIER2_MS = 12_000L
-        const val TIER3_MS = 8_000L
-        const val TIER4_MS = 10_000L
+        // 交互请求必须在可感知的时间内结束；Required Tag 超时返回 no-match，Preferred 才允许无标签回退。
+        const val TOTAL_MS = 28_000L
+        const val PREFERRED_FRESH_MS = 8_000L
+        const val PREFERRED_ANY_MS = 6_000L
+        const val TIER1_MS = 8_000L
+        const val TIER1A_MS = 3_000L
+        const val TIER1B_MS = 4_000L
+        const val TIER2_MS = 4_000L
+        const val TIER3_MS = 3_000L
+        const val TIER4_MS = 4_000L
     }
 }

@@ -46,6 +46,8 @@ class SearchTierBudgetTest {
     fun tierConstants_sumWithinTotal() {
         val tierSum =
             SearchTierBudget.TIER1_MS +
+                SearchTierBudget.TIER1A_MS +
+                SearchTierBudget.TIER1B_MS +
                 SearchTierBudget.TIER2_MS +
                 SearchTierBudget.TIER3_MS +
                 SearchTierBudget.TIER4_MS

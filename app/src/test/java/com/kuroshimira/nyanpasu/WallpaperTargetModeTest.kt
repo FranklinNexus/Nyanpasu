@@ -105,4 +105,18 @@ class WallpaperPipelineTest {
             ),
         )
     }
+
+    @Test
+    fun evaluateJobOk_lockOnlyRequiresLockSuccess() {
+        assertFalse(
+            WallpaperPipeline.evaluateJobOk(
+                homeState = 0,
+                lockState = 2,
+                homeRequired = false,
+                applyResult = WallpaperApplyResult(homeOk = true, lockOk = false),
+                lockSearchFailed = false,
+                lockDownloadFailed = false,
+            ),
+        )
+    }
 }

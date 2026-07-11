@@ -16,7 +16,13 @@ class ScheduleTimeTest {
     @Test
     fun millisUntilNextClock_targetsFuture() {
         val now = System.currentTimeMillis()
+        val epoch = AutoWallpaperScheduler.nextClockEpochMillis(7, 0)
+        assertTrue(epoch > now)
+    }
+
+    @Test
+    fun millisUntilNextClock_isWithinOneDay() {
         val delta = AutoWallpaperScheduler.millisUntilNextClock(7, 0)
-        assertTrue(now + delta > now)
+        assertTrue(delta <= TimeUnit.DAYS.toMillis(1) + TimeUnit.MINUTES.toMillis(1))
     }
 }

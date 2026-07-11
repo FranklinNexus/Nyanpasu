@@ -31,7 +31,12 @@ internal object SearchNicheRegistry {
         }
 
         fun matchesIntentBlob(intentBlobLower: String): Boolean =
-            intentMarkers.any { marker -> marker.lowercase() in intentBlobLower }
+            matchesUserTags(
+                intentBlobLower
+                    .split('|')
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() },
+            )
     }
 
     val specs: List<NicheSpec> =
@@ -290,41 +295,68 @@ object TagExpander {
 
         when {
             hasTouhou -> {
-                result.add(listOf("Touhou"))
-                result.add(listOf("touhou_project"))
-                result.add(listOf("東方"))
+                val modifiers = modifiersExcluding(userTags, "东方", "touhou", "东方project", "touhou_project")
+                result.add(listOf("Touhou") + modifiers)
+                result.add(listOf("touhou_project") + modifiers)
+                result.add(listOf("東方") + modifiers)
             }
             hasGenshin -> {
-                result.add(listOf("Genshin_Impact"))
-                result.add(listOf("genshin"))
-                result.add(listOf("原神"))
+                val modifiers = modifiersExcluding(userTags, "原神", "genshin", "genshin impact", "genshin_impact")
+                result.add(listOf("Genshin_Impact") + modifiers)
+                result.add(listOf("genshin") + modifiers)
+                result.add(listOf("原神") + modifiers)
             }
             hasBlueArchive -> {
-                result.add(listOf("Blue_Archive"))
-                result.add(listOf("blue_archive"))
-                result.add(listOf("ブルーアーカイブ"))
+                val modifiers = modifiersExcluding(userTags, "蔚蓝档案", "blue archive", "blue_archive", "ba", "ブルーアーカイブ")
+                result.add(listOf("Blue_Archive") + modifiers)
+                result.add(listOf("blue_archive") + modifiers)
+                result.add(listOf("ブルーアーカイブ") + modifiers)
             }
             hasStarRail -> {
-                result.add(listOf("Honkai:_Star-Rail"))
-                result.add(listOf("Honkai_Star_Rail"))
+                val modifiers =
+                    modifiersExcluding(userTags, "星穹铁道", "崩铁", "honkai star rail", "honkai_star_rail", "スターレイル")
+                result.add(listOf("Honkai:_Star-Rail") + modifiers)
+                result.add(listOf("Honkai_Star_Rail") + modifiers)
             }
             hasZenless -> {
-                result.add(listOf("Zenless_Zone_Zero"))
+                result.add(listOf("Zenless_Zone_Zero") + modifiersExcluding(userTags, "绝区零", "zenless", "zzz", "ゼンゼロ"))
             }
             hasArknights -> {
-                result.add(listOf("Arknights"))
+                result.add(listOf("Arknights") + modifiersExcluding(userTags, "明日方舟", "arknights", "アークナイツ"))
             }
             hasFate -> {
-                result.add(listOf("Fate"))
-                result.add(listOf("Fate/Grand_Order"))
+                val modifiers = modifiersExcluding(userTags, "fate", "fgo", "命运冠位", "fate/grand_order")
+                result.add(listOf("Fate") + modifiers)
+                result.add(listOf("Fate/Grand_Order") + modifiers)
             }
             hasHololive -> {
-                result.add(listOf("Hololive"))
+                result.add(listOf("Hololive") + modifiersExcluding(userTags, "hololive", "ホロライブ"))
             }
             else -> result.add(userTags.map { mapSingle(it) })
         }
         return result
     }
+
+    private fun modifiersExcluding(userTags: Array<String>, vararg intentAliases: String): List<String> {
+        val aliases = intentAliases.map { normalize(it) }
+        return userTags
+            .filterNot { raw ->
+                val value = normalize(raw)
+                aliases.any { alias -> markerMatches(value, alias) }
+            }
+            .map { mapSingle(it) }
+            .filter { it.isNotEmpty() }
+    }
+
+    private fun normalize(value: String): String =
+        value.trim().lowercase().removePrefix("#").replace(' ', '_')
+
+    private fun markerMatches(value: String, marker: String): Boolean =
+        if (marker.length <= 3 && marker.all { it.isLetterOrDigit() }) {
+            value == marker
+        } else {
+            value == marker || marker in value || value in marker
+        }
 
     private fun mapSingle(input: String): String {
         val lower = input.trim().lowercase()

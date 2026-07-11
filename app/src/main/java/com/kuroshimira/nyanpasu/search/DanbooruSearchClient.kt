@@ -4,6 +4,7 @@ import android.util.Log
 import com.kuroshimira.nyanpasu.network.AppHttpClient
 import java.net.URLEncoder
 import kotlin.random.Random
+import kotlinx.coroutines.CancellationException
 import org.json.JSONArray
 
 /** Danbooru JSON + Moe/Gel Booru 池兜底。 */
@@ -30,7 +31,6 @@ internal object DanbooruSearchClient {
         if (compactTags) {
             ratingClause(r18Mode)?.let { parts.add(it) }
             if (requirePixivId) parts.add("pixiv_id:>0")
-            parts.add("order:random")
             val raw =
                 primaryTags.firstOrNull()?.trim()?.let { tok ->
                     if ("|" in tok) tok.substringBefore("|").trim() else tok
@@ -39,7 +39,6 @@ internal object DanbooruSearchClient {
         } else {
             ratingClause(r18Mode)?.let { parts.add(it) }
             if (requirePixivId) parts.add("pixiv_id:>0")
-            parts.add("order:random")
             primaryTags.forEach { parts.addAll(tokenToTerms(it)) }
             if (useSlider) {
                 bodySlideTerms(SearchScoring.styleBand(styleValue), sliderRelaxed)?.let { parts.add(it) }
@@ -53,8 +52,7 @@ internal object DanbooruSearchClient {
                 }
             }
         }
-        val tagQuery = parts.filter { it.isNotBlank() }.joinToString(" ")
-        if (tagQuery.length > 1500) return ""
+        val tagQuery = buildTagQuery(parts) ?: return ""
         val url = "$POSTS_JSON?limit=25&tags=${encode(tagQuery)}"
         return fetchInternal(url, intentBlobLower, requirePixivId, r18Mode)
     }
@@ -131,12 +129,24 @@ internal object DanbooruSearchClient {
                 val fileUrl = o.optString("file_url", "")
                 if (fileUrl.isEmpty()) continue
                 val tagRaw = o.optString("tag_string", "")
-                var sc = 1 + SearchScoring.scoreTagsForNiches(tagRaw, intentBlobLower)
-                if (!requirePixivId && pix > 0L) sc += 1
+                val asset =
+                    SearchImageQuality.Asset(
+                        url = fileUrl,
+                        width = o.optInt("image_width", 0),
+                        height = o.optInt("image_height", 0),
+                        extension = o.optString("file_ext", ""),
+                        variant = SearchImageQuality.Variant.ORIGINAL,
+                        bytes = o.optLong("file_size", 0L),
+                    )
+                val quality = SearchImageQuality.score(asset) ?: continue
+                var sc = quality + SearchScoring.scoreTagsForNiches(tagRaw, intentBlobLower) * 15
+                if (!requirePixivId && pix > 0L) sc += 3
                 scored.add(Pick(fileUrl, pix) to sc)
             }
             if (scored.isEmpty()) return ""
             pickFromScored(scored, intentBlobLower)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "danbooru: ${e.message}")
             ""
@@ -153,18 +163,13 @@ internal object DanbooruSearchClient {
 
         val nicheApplied = SearchNicheRegistry.specs.any { it.matchesIntentBlob(intentBlobLower) }
         if (nicheApplied) {
-            scored.filter { it.second >= 2 }.takeIf { it.isNotEmpty() }?.let {
+            val best = scored.maxOf { it.second }
+            scored.filter { it.second >= best - QUALITY_WINDOW }.takeIf { it.isNotEmpty() }?.let {
                 return finalize(it[Random.nextInt(it.size)].first)
             }
-            scored.filter { it.second >= 1 }.takeIf { it.isNotEmpty() }?.let {
-                Log.d(TAG, "danbooru niche soft-pick")
-                return finalize(it[Random.nextInt(it.size)].first)
-            }
-            Log.w(TAG, "danbooru niche last-resort pick")
-            val pool = scored.filter { it.second > 0 }.ifEmpty { scored }
-            return finalize(pool[Random.nextInt(pool.size)].first)
         }
-        val pool = scored.filter { it.second > 0 }.ifEmpty { scored }
+        val best = scored.maxOf { it.second }
+        val pool = scored.filter { it.second >= best - QUALITY_WINDOW }
         return finalize(pool[Random.nextInt(pool.size)].first)
     }
 
@@ -174,4 +179,22 @@ internal object DanbooruSearchClient {
         } catch (_: Exception) {
             str
         }
+
+    /** Anonymous Danbooru supports at most two non-metatag terms; random order currently returns 500. */
+    internal fun buildTagQuery(parts: Iterable<String>): String? {
+        val cleaned =
+            parts.map { it.trim() }
+                .filter { it.isNotEmpty() && it != "order:random" }
+                .distinct()
+        val realTagCount =
+            cleaned.flatMap { it.split(Regex("\\s+")) }
+                .count { token ->
+                    val plain = token.removePrefix("-")
+                    !plain.startsWith("rating:") && !plain.startsWith("pixiv_id:")
+                }
+        if (realTagCount > 2) return null
+        return cleaned.joinToString(" ").takeIf { it.length <= 1500 }
+    }
+
+    private const val QUALITY_WINDOW = 6
 }

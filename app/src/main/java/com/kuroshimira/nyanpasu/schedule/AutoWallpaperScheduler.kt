@@ -7,10 +7,8 @@ import android.content.Intent
 import android.os.Build
 import android.util.Log
 import androidx.work.BackoffPolicy
-import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
-import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
@@ -49,7 +47,7 @@ object AutoWallpaperScheduler {
 
     private val INTERVAL_HOURS = intArrayOf(-1, 6, 12, 24)
 
-    fun millisUntilNextClock(hourOfDay: Int, minute: Int): Long {
+    fun nextClockEpochMillis(hourOfDay: Int, minute: Int): Long {
         val now = Calendar.getInstance()
         val next = Calendar.getInstance().apply {
             set(Calendar.HOUR_OF_DAY, hourOfDay)
@@ -63,20 +61,33 @@ object AutoWallpaperScheduler {
         return next.timeInMillis.coerceAtLeast(now.timeInMillis + TimeUnit.MINUTES.toMillis(1))
     }
 
+    fun millisUntilNextClock(hourOfDay: Int, minute: Int): Long =
+        (nextClockEpochMillis(hourOfDay, minute) - System.currentTimeMillis())
+            .coerceAtLeast(TimeUnit.MINUTES.toMillis(1))
+
     fun scheduleIfEnabled(context: Context): ScheduleResult? {
         val prefs = WallpaperPrefs.prefs(context)
-        if (!WallpaperPrefs.isAutoUpdateEnabled(prefs) || !WallpaperPrefs.canApplyWallpaper(prefs)) {
+        if (!WallpaperPrefs.isAutoUpdateEnabled(prefs)) {
+            cancelScheduling(context)
+            return null
+        }
+        if (!WallpaperPrefs.canApplyWallpaper(prefs)) {
             cancelAll(context)
             return null
         }
-        return schedule(context)
+        val selectedIndex = WallpaperPrefs.readScheduleIndex(prefs)
+        return if (WallpaperPrefs.readScheduledIndex(prefs) == selectedIndex) {
+            ensureScheduled(context, selectedIndex)
+        } else {
+            schedule(context)
+        }
     }
 
     fun schedule(context: Context): ScheduleResult {
-        cancelScheduling(context)
         val prefs = WallpaperPrefs.prefs(context)
+        cancelScheduling(context)
         val scheduleIndex = WallpaperPrefs.readScheduleIndex(prefs)
-        return if (scheduleIndex == 0) {
+        val result = if (scheduleIndex == 0) {
             if (scheduleDailyAlarm(context)) {
                 cancelDailyWorkChain(context)
                 ScheduleResult.DAILY_ALARM
@@ -89,21 +100,46 @@ object AutoWallpaperScheduler {
             schedulePeriodicWork(context, scheduleIndex)
             ScheduleResult.PERIODIC
         }
+        WallpaperPrefs.markScheduledIndex(prefs, scheduleIndex)
+        return result
     }
 
-    /** 仅取消闹钟与周期任务，不打断进行中的手动 Refresh。 */
+    /**
+     * 冷启动只补回被系统清理的任务。UPDATE 会保留 WorkManager 的周期计时锚点，
+     * 同时允许应用升级后刷新 Worker 约束与标签。
+     */
+    private fun ensureScheduled(context: Context, scheduleIndex: Int): ScheduleResult {
+        return if (scheduleIndex == 0) {
+            WorkManager.getInstance(context).cancelUniqueWork(WORK_PERIODIC)
+            if (scheduleDailyAlarm(context)) {
+                cancelDailyWorkChain(context)
+                ScheduleResult.DAILY_ALARM
+            } else {
+                scheduleDailyWorkChain(context, ExistingWorkPolicy.KEEP)
+                ScheduleResult.DAILY_FALLBACK_CHAIN
+            }
+        } else {
+            cancelDailyAlarm(context)
+            cancelDailyWorkChain(context)
+            schedulePeriodicWork(context, scheduleIndex, ExistingPeriodicWorkPolicy.UPDATE)
+            ScheduleResult.PERIODIC
+        }
+    }
+
+    /** 取消自动调度与自动 apply，不打断进行中的手动 Refresh。 */
     fun cancelScheduling(context: Context) {
         cancelDailyAlarm(context)
         cancelDailyWorkChain(context)
         WorkManager.getInstance(context).cancelUniqueWork(WORK_PERIODIC)
+        WorkManager.getInstance(context).cancelUniqueWork(WallpaperWorkNames.APPLY_AUTO)
         WallpaperWorkNames.cancelLegacyApplyWorks(context)
+        WallpaperPrefs.clearScheduledIndex(WallpaperPrefs.prefs(context))
     }
 
-    /** 关闭自动更新或清空壁纸目标时：连同 urgent 队列一并取消。 */
+    /** 清空壁纸目标时：连同 urgent 队列一并取消。 */
     fun cancelAll(context: Context) {
         cancelScheduling(context)
         WorkManager.getInstance(context).cancelUniqueWork(WallpaperWorkNames.APPLY_URGENT)
-        WorkManager.getInstance(context).cancelUniqueWork(WallpaperWorkNames.APPLY_AUTO)
         WorkManager.getInstance(context).cancelUniqueWork(WallpaperWorkNames.APPLY_DUAL_COMPLEMENT)
     }
 
@@ -158,16 +194,14 @@ object AutoWallpaperScheduler {
         if (scheduleDailyAlarm(context)) {
             cancelDailyWorkChain(context)
         } else {
-            scheduleDailyWorkChain(context)
+            // The current daily worker is still RUNNING here. Append the next tick so we do not
+            // cancel ourselves before returning the Result that releases the dependency.
+            scheduleDailyWorkChain(context, ExistingWorkPolicy.APPEND_OR_REPLACE)
         }
     }
 
     fun enqueueAutoWallpaperWork(context: Context) {
-        val constraints = Constraints.Builder()
-            .setRequiredNetworkType(NetworkType.CONNECTED)
-            .build()
         val request = OneTimeWorkRequestBuilder<WallpaperWorker>()
-            .setConstraints(constraints)
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.MINUTES)
             .setInputData(
                 workDataOf(
@@ -184,14 +218,13 @@ object AutoWallpaperScheduler {
         )
     }
 
-    private fun scheduleDailyWorkChain(context: Context) {
+    private fun scheduleDailyWorkChain(
+        context: Context,
+        policy: ExistingWorkPolicy = ExistingWorkPolicy.REPLACE,
+    ) {
         val delayMs = millisUntilNextClock(DAILY_HOUR, DAILY_MINUTE)
-        val constraints = Constraints.Builder()
-            .setRequiredNetworkType(NetworkType.CONNECTED)
-            .build()
         val request = OneTimeWorkRequestBuilder<WallpaperWorker>()
             .setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
-            .setConstraints(constraints)
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.MINUTES)
             .setInputData(
                 workDataOf(
@@ -203,7 +236,7 @@ object AutoWallpaperScheduler {
             .build()
         WorkManager.getInstance(context).enqueueUniqueWork(
             WORK_DAILY_CHAIN,
-            ExistingWorkPolicy.REPLACE,
+            policy,
             request,
         )
         Log.d(TAG, "Daily WorkManager chain scheduled in ${delayMs / 1000}s")
@@ -218,34 +251,46 @@ object AutoWallpaperScheduler {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
             return false
         }
-        val triggerAt = millisUntilNextClock(DAILY_HOUR, DAILY_MINUTE)
+        val triggerAt = nextClockEpochMillis(DAILY_HOUR, DAILY_MINUTE)
         val operation = alarmPendingIntent(context)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            alarmManager.setAlarmClock(
-                AlarmManager.AlarmClockInfo(triggerAt, showAppPendingIntent(context)),
-                operation,
-            )
-        } else {
-            @Suppress("DEPRECATION")
-            alarmManager.setExact(AlarmManager.RTC_WAKEUP, triggerAt, operation)
+        val scheduled = tryScheduleExactAlarm {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                alarmManager.setAlarmClock(
+                    AlarmManager.AlarmClockInfo(triggerAt, showAppPendingIntent(context)),
+                    operation,
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                alarmManager.setExact(AlarmManager.RTC_WAKEUP, triggerAt, operation)
+            }
         }
-        Log.d(TAG, "Daily alarm scheduled at $triggerAt")
-        return true
+        if (scheduled) Log.d(TAG, "Daily alarm scheduled at $triggerAt")
+        return scheduled
     }
+
+    internal fun tryScheduleExactAlarm(schedule: () -> Unit): Boolean =
+        try {
+            schedule()
+            true
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Exact alarm permission rejected while scheduling", e)
+            false
+        }
 
     private fun cancelDailyAlarm(context: Context) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         alarmManager.cancel(alarmPendingIntent(context))
     }
 
-    private fun schedulePeriodicWork(context: Context, scheduleIndex: Int) {
+    private fun schedulePeriodicWork(
+        context: Context,
+        scheduleIndex: Int,
+        policy: ExistingPeriodicWorkPolicy = ExistingPeriodicWorkPolicy.UPDATE,
+    ) {
         val index = WallpaperPrefs.coerceScheduleIndex(scheduleIndex)
         val hours = INTERVAL_HOURS[index].toLong()
-        val constraints = Constraints.Builder()
-            .setRequiredNetworkType(NetworkType.CONNECTED)
-            .build()
         val request = PeriodicWorkRequestBuilder<WallpaperWorker>(hours, TimeUnit.HOURS)
-            .setConstraints(constraints)
+            .setInitialDelay(hours, TimeUnit.HOURS)
             .setInputData(
                 workDataOf(
                     "IS_URGENT" to true,
@@ -256,7 +301,7 @@ object AutoWallpaperScheduler {
             .build()
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(
             WORK_PERIODIC,
-            ExistingPeriodicWorkPolicy.UPDATE,
+            policy,
             request,
         )
         Log.d(TAG, "Periodic work scheduled every ${hours}h")

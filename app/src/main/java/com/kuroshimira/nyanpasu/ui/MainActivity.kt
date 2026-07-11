@@ -31,7 +31,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var workBindings: MainActivityWorkBindings
     private lateinit var scheduleUi: ScheduleUiController
     private lateinit var wallpaperUi: WallpaperUiController
-    private val tagsMap = mutableMapOf<String, Boolean>()
+    private val tagsMap = linkedMapOf<String, Boolean>()
 
     private val previewState = PreviewController.State(homeState = 1, lockState = 0, isPreviewingHome = true)
     private var r18Mode = 0
@@ -83,7 +83,6 @@ class MainActivity : AppCompatActivity() {
                 previewState = previewState,
                 preview = { preview },
                 statusHint = { statusHint },
-                scheduleReschedule = { scheduleUi.rescheduleIfEnabled() },
                 workInputBuilder = { urgent, slot, complement -> buildWallpaperWorkInput(urgent, slot, complement) },
                 syncStoredWallpapersToSystem = { syncStoredWallpapersToSystem() },
                 reconcileDualWallpaperUi = { reconcileDualWallpaperUi() },
@@ -169,6 +168,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun bindControls(prefs: android.content.SharedPreferences) {
+        wallpaperUi.installPressFeedback(
+            binding.ivLogo,
+            binding.btnUpdate,
+            binding.btnToggleHome,
+            binding.btnToggleLock,
+            binding.btnUndo,
+            binding.btnSave,
+        )
         binding.ivLogo.setOnClickListener {
             wallpaperUi.bounceAnimate(it)
             mascot.onLogoClick()
@@ -248,7 +255,13 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this, getString(R.string.toast_auto_need_target), Toast.LENGTH_LONG).show()
                 return@setOnClickListener
             }
-            if (!NetworkStatus.isConnected(this)) {
+            val hasPrepared =
+                !WallpaperTargetMode.isDualMode(previewState.homeState, previewState.lockState) &&
+                    WallpaperFiles.firstReadyPrefetch(
+                        this,
+                        WallpaperPrefs.prefetchSnapshotFingerprint(prefs),
+                    ) != null
+            if (!NetworkStatus.isConnected(this) && !hasPrepared) {
                 Toast.makeText(this, getString(R.string.error_network), Toast.LENGTH_LONG).show()
                 return@setOnClickListener
             }
@@ -270,7 +283,9 @@ class MainActivity : AppCompatActivity() {
             handleTargetModeChanged()
             val dual = WallpaperTargetMode.isDualMode(previewState.homeState, previewState.lockState)
             if (previewState.homeState > 0 && !enteredDual && !dual) {
-                preview.applyCurrentVisibleToTarget(WallpaperManager.FLAG_SYSTEM)
+                if (!preview.applyCurrentVisibleToTarget(WallpaperManager.FLAG_SYSTEM)) {
+                    statusHint.show(getString(R.string.status_target_waiting_for_preview))
+                }
             }
         }
         binding.btnToggleLock.setOnClickListener {
@@ -287,7 +302,9 @@ class MainActivity : AppCompatActivity() {
             handleTargetModeChanged()
             val dual = WallpaperTargetMode.isDualMode(previewState.homeState, previewState.lockState)
             if (previewState.lockState > 0 && !enteredDual && !dual) {
-                preview.applyCurrentVisibleToTarget(WallpaperManager.FLAG_LOCK)
+                if (!preview.applyCurrentVisibleToTarget(WallpaperManager.FLAG_LOCK)) {
+                    statusHint.show(getString(R.string.status_target_waiting_for_preview))
+                }
             }
         }
         binding.btnUndo.setOnClickListener {
@@ -443,6 +460,7 @@ class MainActivity : AppCompatActivity() {
                 workObserver.syncOnResume()
                 prefetchCoordinator.migrateIfNeeded()
                 preview.loadPreview()
+                syncStoredWallpapersToSystem()
                 reconcileDualWallpaperUi()
                 val prefs = WallpaperPrefs.prefs(this@MainActivity)
                 if (WallpaperPrefs.consumePendingAutoFailure(prefs)) {

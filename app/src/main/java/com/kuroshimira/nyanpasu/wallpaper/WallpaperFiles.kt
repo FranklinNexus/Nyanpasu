@@ -55,7 +55,7 @@ object WallpaperFiles {
                     WallpaperPrefs.readBufferFingerprint(prefs, slot) == expectedFingerprint
                 }
             }
-        return matched.maxByOrNull { it.lastModified() }
+        return matched.minByOrNull { it.lastModified() }
     }
 
     fun migrateLegacyBuffer(context: Context) {
@@ -73,21 +73,28 @@ object WallpaperFiles {
      * @return false 表示预取损坏或 IO 失败，[prefetch] 保留
      */
     fun promotePrefetchToHome(context: Context, prefetch: File): Boolean {
+        return promotePrefetch(context, prefetch, HOME)
+    }
+
+    fun promotePrefetchToLock(context: Context, prefetch: File): Boolean {
+        return promotePrefetch(context, prefetch, LOCK)
+    }
+
+    private fun promotePrefetch(context: Context, prefetch: File, destinationName: String): Boolean {
         if (!prefetch.exists() || prefetch.length() == 0L) return false
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(prefetch.absolutePath, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return false
 
-        val homeFile = homeFile(context)
-        val tempFile = File(context.filesDir, "$HOME.${System.nanoTime()}.tmp")
+        val destination = File(context.filesDir, destinationName)
+        val tempFile = File(context.filesDir, "$destinationName.${System.nanoTime()}.tmp")
         return try {
             prefetch.copyTo(tempFile, overwrite = true)
-            if (!tempFile.renameTo(homeFile)) {
-                tempFile.copyTo(homeFile, overwrite = true)
+            if (!tempFile.renameTo(destination)) {
+                tempFile.copyTo(destination, overwrite = true)
                 tempFile.delete()
             }
             prefetch.delete()
-            WallpaperHistory.backup(context)
             true
         } catch (_: Exception) {
             tempFile.delete()

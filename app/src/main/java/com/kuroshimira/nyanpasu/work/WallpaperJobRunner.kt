@@ -18,16 +18,18 @@ import com.kuroshimira.nyanpasu.wallpaper.WallpaperWriteGuard
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.TimeoutCancellationException
 
 object WallpaperJobRunner {
 
     private const val TAG = "WallpaperJobRunner"
-    private const val SEARCH_TIMEOUT_HOME_MS = 90_000L
-    private const val SEARCH_TIMEOUT_LOCK_MS = 60_000L
+    private const val SEARCH_TIMEOUT_HOME_MS = 30_000L
+    private const val SEARCH_TIMEOUT_LOCK_MS = 30_000L
 
     suspend fun run(
         context: Context,
@@ -41,6 +43,8 @@ object WallpaperJobRunner {
         bufferSlot: String,
         recentUrls: Set<String>,
         downloadBitmap: suspend (String) -> Bitmap?,
+        canPersist: () -> Boolean = { true },
+        onPhase: suspend (String) -> Unit = {},
     ): WallpaperJobOutcome = withContext(Dispatchers.IO) {
         val targetFilename = when {
             isUrgent -> WallpaperFiles.HOME
@@ -65,11 +69,11 @@ object WallpaperJobRunner {
                 withTimeout(SEARCH_TIMEOUT_HOME_MS) {
                     SetuSearchEngine.search(context, searchCtx, r18Mode)
                 }
-            } catch (e: CancellationException) {
-                throw e
             } catch (_: TimeoutCancellationException) {
                 Log.e(TAG, "Setu search (home) timed out")
                 ""
+            } catch (e: CancellationException) {
+                throw e
             }
             coroutineContext.ensureActive()
             if (homeUrl.isEmpty()) {
@@ -81,11 +85,11 @@ object WallpaperJobRunner {
                 withTimeout(SEARCH_TIMEOUT_HOME_MS) {
                     SetuSearchEngine.search(context, searchCtx, r18Mode)
                 }
-            } catch (e: CancellationException) {
-                throw e
             } catch (_: TimeoutCancellationException) {
                 Log.e(TAG, "Setu search (lock-only) timed out")
                 ""
+            } catch (e: CancellationException) {
+                throw e
             }
             coroutineContext.ensureActive()
             if (homeUrl.isEmpty()) {
@@ -96,17 +100,45 @@ object WallpaperJobRunner {
             return@withContext WallpaperJobOutcome(ok = true)
         }
 
-        var lockUrl = ""
-        var lockSearchFailed = false
-        if (WallpaperPipeline.needsDualSearch(isUrgent, homeState, lockState)) {
-            val resolved = resolveIndependentLockUrl(context, searchCtx, r18Mode, homeUrl)
-            lockUrl = resolved.first
-            lockSearchFailed = resolved.second
-        }
+        val needsDualSearch = WallpaperPipeline.needsDualSearch(isUrgent, homeState, lockState)
+        var lockFetch = LockFetch()
+        val homeBitmap =
+            if (needsDualSearch) {
+                val (home, lock) =
+                    coroutineScope {
+                        val homeDeferred = async { downloadBitmap(homeUrl) }
+                        val lockDeferred =
+                            async {
+                                val (url, searchFailed) =
+                                    resolveIndependentLockUrl(context, searchCtx, r18Mode, homeUrl)
+                                if (searchFailed || url.isEmpty()) {
+                                    LockFetch(url = url, searchFailed = true)
+                                } else {
+                                    val bitmap = downloadBitmap(url)
+                                    LockFetch(
+                                        url = url,
+                                        bitmap = bitmap,
+                                        downloadFailed = bitmap == null,
+                                    )
+                                }
+                            }
+                        homeDeferred.await() to lockDeferred.await()
+                    }
+                lockFetch = lock
+                if (home == null) {
+                    lock.bitmap?.takeIf { !it.isRecycled }?.recycle()
+                    return@withContext WallpaperJobOutcome.downloadFailed()
+                }
+                home
+            } else {
+                downloadBitmap(homeUrl)
+                    ?: return@withContext WallpaperJobOutcome.downloadFailed()
+            }
 
-        val homeBitmap = downloadBitmap(homeUrl)
-            ?: return@withContext WallpaperJobOutcome.downloadFailed()
+        val lockUrl = lockFetch.url
+        val lockSearchFailed = lockFetch.searchFailed
 
+        onPhase(WallpaperWorker.PHASE_PROCESSING)
         val processedImage = ImageProcessor.centerCrop(context, homeBitmap, recycleSource = true)
         val processedHome =
             if (homeRequired) {
@@ -115,16 +147,11 @@ object WallpaperJobRunner {
                 processedImage // placeholder for lock-only sync; not saved to HOME
             }
         var lockBitmapForApply: Bitmap? = null
-        var lockDownloadFailed = false
-        if (WallpaperPipeline.needsDualSearch(isUrgent, homeState, lockState)) {
+        var lockDownloadFailed = lockFetch.downloadFailed
+        if (needsDualSearch) {
             if (homeRequired) {
-                if (lockUrl.isNotEmpty()) {
-                    val lockBmp = downloadBitmap(lockUrl)
-                    if (lockBmp != null) {
-                        lockBitmapForApply = ImageProcessor.centerCrop(context, lockBmp, recycleSource = true)
-                    } else {
-                        lockDownloadFailed = true
-                    }
+                lockFetch.bitmap?.let { lockBmp ->
+                    lockBitmapForApply = ImageProcessor.centerCrop(context, lockBmp, recycleSource = true)
                 }
             } else {
                 lockBitmapForApply = processedImage
@@ -132,15 +159,29 @@ object WallpaperJobRunner {
         }
 
         suspend fun persistAndApply(): WallpaperJobOutcome {
+            onPhase(if (isUrgent) WallpaperWorker.PHASE_APPLYING else WallpaperWorker.PHASE_SAVING)
+            if (!canPersist()) {
+                Log.d(TAG, "Job superseded by newer settings or a manual refresh")
+                return WallpaperJobOutcome.superseded()
+            }
             if (isUrgent) {
                 WallpaperHistory.backup(context)
             }
 
             if (!isUrgent) {
-                if (homeRequired) {
-                    WallpaperFiles.saveBitmapSafely(context, processedHome, targetFilename)
-                } else if (lockState > 0) {
-                    WallpaperFiles.saveBitmapSafely(context, processedHome, WallpaperFiles.LOCK)
+                val otherSlot = if (bufferSlot == "b") "a" else "b"
+                val otherUrl = WallpaperPrefs.readBufferSourceUrl(prefs, otherSlot)
+                if (otherUrl != null && WallpaperImageIdentity.isSameImage(homeUrl, otherUrl)) {
+                    Log.d(TAG, "Prefetch duplicate of slot=$otherSlot; retrying with updated recent set")
+                    return WallpaperJobOutcome.retryableNoMatch()
+                }
+                // A prefetch is never the current wallpaper. Lock-only mode uses the same A/B
+                // prepared queue and promotes to LOCK only when a consumer actually applies it.
+                WallpaperFiles.saveBitmapSafely(context, processedHome, targetFilename)
+                if (!canPersist()) {
+                    WallpaperFiles.bufferFile(context, bufferSlot).delete()
+                    WallpaperPrefs.clearBufferSourceUrl(prefs, bufferSlot)
+                    return WallpaperJobOutcome.superseded()
                 }
                 val fingerprint =
                     WallpaperPrefs.prefetchSnapshotFingerprint(
@@ -152,6 +193,11 @@ object WallpaperJobRunner {
                         softTags = softTags,
                     )
                 WallpaperPrefs.saveBufferSourceUrl(prefs, bufferSlot, homeUrl, fingerprint)
+                if (!canPersist()) {
+                    WallpaperFiles.bufferFile(context, bufferSlot).delete()
+                    WallpaperPrefs.clearBufferSourceUrl(prefs, bufferSlot)
+                    return WallpaperJobOutcome.superseded()
+                }
                 WallpaperPrefs.appendRecentFetchedUrl(prefs, homeUrl)
                 return WallpaperJobOutcome(ok = true)
             }
@@ -242,6 +288,13 @@ object WallpaperJobRunner {
                 ?.recycle()
         }
     }
+
+    private data class LockFetch(
+        val url: String = "",
+        val searchFailed: Boolean = false,
+        val bitmap: Bitmap? = null,
+        val downloadFailed: Boolean = false,
+    )
 
     /**
      * 粉蓝/蓝粉且主屏文件已存在：只搜索/下载锁屏图，保留当前主屏，并写入系统。
@@ -349,35 +402,25 @@ object WallpaperJobRunner {
         homeUrl: String,
     ): Pair<String, Boolean> {
         val lockCtx = searchCtx.copy(recentUrls = searchCtx.recentUrls + homeUrl)
-        var lockUrl = try {
+        return try {
             withTimeout(SEARCH_TIMEOUT_LOCK_MS) {
-                SetuSearchEngine.search(context, lockCtx, r18Mode)
+                var lockUrl = SetuSearchEngine.search(context, lockCtx, r18Mode)
+                if (lockUrl.isEmpty() || WallpaperImageIdentity.isSameImage(lockUrl, homeUrl)) {
+                    lockUrl = SetuSearchEngine.searchDistinct(context, lockCtx, r18Mode, homeUrl)
+                }
+                if (lockUrl.isEmpty() || WallpaperImageIdentity.isSameImage(lockUrl, homeUrl)) {
+                    Log.w(TAG, "Independent lock: no distinct URL (home=$homeUrl lock=$lockUrl)")
+                    "" to true
+                } else {
+                    lockUrl to false
+                }
             }
+        } catch (_: TimeoutCancellationException) {
+            Log.e(TAG, "Independent lock search timed out")
+            "" to true
         } catch (e: CancellationException) {
             throw e
-        } catch (_: TimeoutCancellationException) {
-            Log.e(TAG, "Setu search (lock) timed out")
-            ""
         }
-
-        if (lockUrl.isEmpty() || WallpaperImageIdentity.isSameImage(lockUrl, homeUrl)) {
-            lockUrl = try {
-                withTimeout(SEARCH_TIMEOUT_LOCK_MS) {
-                    SetuSearchEngine.searchDistinct(context, lockCtx, r18Mode, homeUrl)
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: TimeoutCancellationException) {
-                Log.e(TAG, "Setu searchDistinct timed out")
-                ""
-            }
-        }
-
-        if (lockUrl.isEmpty() || WallpaperImageIdentity.isSameImage(lockUrl, homeUrl)) {
-            Log.w(TAG, "Independent lock: no distinct URL (home=$homeUrl lock=$lockUrl)")
-            return "" to true
-        }
-        return lockUrl to false
     }
 }
 
@@ -387,6 +430,9 @@ data class WallpaperJobOutcome(
     val applyResult: WallpaperApplyResult = WallpaperApplyResult(),
     val lockSearchFailed: Boolean = false,
     val lockDownloadFailed: Boolean = false,
+    val superseded: Boolean = false,
+    val failureKind: WallpaperFailureKind = WallpaperFailureKind.NONE,
+    val retryRecommended: Boolean = false,
 ) {
     fun isPreApplyFailure(): Boolean = !ok && !applyResult.homeOk
 
@@ -397,6 +443,9 @@ data class WallpaperJobOutcome(
             .putBoolean(KEY_LOCK_OK, applyResult.lockOk)
             .putBoolean(KEY_LOCK_SEARCH_FAILED, lockSearchFailed)
             .putBoolean(KEY_LOCK_DOWNLOAD_FAILED, lockDownloadFailed)
+            .putBoolean(KEY_SUPERSEDED, superseded)
+            .putString(KEY_FAILURE_KIND, failureKind.name)
+            .putBoolean(KEY_RETRY_RECOMMENDED, retryRecommended)
             .build()
 
     companion object {
@@ -405,17 +454,44 @@ data class WallpaperJobOutcome(
         const val KEY_LOCK_OK = "LOCK_OK"
         const val KEY_LOCK_SEARCH_FAILED = "LOCK_SEARCH_FAILED"
         const val KEY_LOCK_DOWNLOAD_FAILED = "LOCK_DOWNLOAD_FAILED"
+        const val KEY_SUPERSEDED = "SUPERSEDED"
+        const val KEY_FAILURE_KIND = "FAILURE_KIND"
+        const val KEY_RETRY_RECOMMENDED = "RETRY_RECOMMENDED"
 
         fun searchFailed(): WallpaperJobOutcome =
             WallpaperJobOutcome(
                 ok = false,
                 applyResult = WallpaperApplyResult(homeOk = false, lockOk = false),
+                failureKind = WallpaperFailureKind.NO_MATCH,
             )
 
         fun downloadFailed(): WallpaperJobOutcome =
             WallpaperJobOutcome(
                 ok = false,
                 applyResult = WallpaperApplyResult(homeOk = false, lockOk = false),
+                failureKind = WallpaperFailureKind.DOWNLOAD,
+            )
+
+        fun networkUnavailable(): WallpaperJobOutcome =
+            WallpaperJobOutcome(
+                ok = false,
+                applyResult = WallpaperApplyResult(homeOk = false, lockOk = false),
+                failureKind = WallpaperFailureKind.NETWORK,
+            )
+
+        fun retryableNoMatch(): WallpaperJobOutcome =
+            WallpaperJobOutcome(
+                ok = false,
+                applyResult = WallpaperApplyResult(homeOk = false, lockOk = false),
+                failureKind = WallpaperFailureKind.NO_MATCH,
+                retryRecommended = true,
+            )
+
+        fun superseded(): WallpaperJobOutcome =
+            WallpaperJobOutcome(
+                ok = true,
+                applyResult = WallpaperApplyResult(homeOk = false, lockOk = false),
+                superseded = true,
             )
 
         fun fromWorkData(data: Data): WallpaperJobOutcome {
@@ -429,7 +505,20 @@ data class WallpaperJobOutcome(
                 ),
                 lockSearchFailed = data.getBoolean(KEY_LOCK_SEARCH_FAILED, false),
                 lockDownloadFailed = data.getBoolean(KEY_LOCK_DOWNLOAD_FAILED, false),
+                superseded = data.getBoolean(KEY_SUPERSEDED, false),
+                failureKind =
+                    data.getString(KEY_FAILURE_KIND)?.let { raw ->
+                        runCatching { WallpaperFailureKind.valueOf(raw) }.getOrNull()
+                    } ?: WallpaperFailureKind.NONE,
+                retryRecommended = data.getBoolean(KEY_RETRY_RECOMMENDED, false),
             )
         }
     }
+}
+
+enum class WallpaperFailureKind {
+    NONE,
+    NO_MATCH,
+    DOWNLOAD,
+    NETWORK,
 }

@@ -2,6 +2,7 @@ package com.kuroshimira.nyanpasu
 
 import com.kuroshimira.nyanpasu.wallpaper.WallpaperFiles
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -37,5 +38,22 @@ class WallpaperFilesTest {
         assertFalse(WallpaperFiles.isDualWallpaperComplete(context))
         WallpaperFiles.lockFile(context).writeBytes(byteArrayOf(9, 8, 7))
         assertTrue(WallpaperFiles.isDualWallpaperComplete(context))
+    }
+
+    @Test
+    fun firstReadyPrefetch_consumesOldestMatchingSlotFirst() {
+        val context = RuntimeEnvironment.getApplication()
+        val prefs = com.kuroshimira.nyanpasu.wallpaper.WallpaperPrefs.prefs(context)
+        prefs.edit().clear().commit()
+        val a = WallpaperFiles.bufferFile(context, "a")
+        val b = WallpaperFiles.bufferFile(context, "b")
+        a.writeBytes(byteArrayOf(1))
+        b.writeBytes(byteArrayOf(2))
+        a.setLastModified(1_000L)
+        b.setLastModified(2_000L)
+        com.kuroshimira.nyanpasu.wallpaper.WallpaperPrefs.saveBufferSourceUrl(prefs, "a", "https://a", "fp")
+        com.kuroshimira.nyanpasu.wallpaper.WallpaperPrefs.saveBufferSourceUrl(prefs, "b", "https://b", "fp")
+
+        assertEquals(a, WallpaperFiles.firstReadyPrefetch(context, "fp"))
     }
 }

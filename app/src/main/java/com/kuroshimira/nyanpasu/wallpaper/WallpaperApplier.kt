@@ -59,7 +59,7 @@ object WallpaperApplier {
             homeState > 0 -> {
                 homeOk = setWallpaperWithRetry(context, homeBitmap, WallpaperManager.FLAG_SYSTEM)
             }
-            sync && lockState > 0 -> {
+            lockState > 0 -> {
                 lockOk = setWallpaperWithRetry(context, homeBitmap, WallpaperManager.FLAG_LOCK)
             }
         }
@@ -229,7 +229,7 @@ object WallpaperApplier {
         val safe = ImageProcessor.forWallpaperManager(bitmap)
         val ownsSafe = safe !== bitmap
         return try {
-            withContext(Dispatchers.Main) {
+            withContext(Dispatchers.IO) {
                 WallpaperManager.getInstance(context.applicationContext)
                     .setBitmap(safe, null, allowBackup, which)
             }

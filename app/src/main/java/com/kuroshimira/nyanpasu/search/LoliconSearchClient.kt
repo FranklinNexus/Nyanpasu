@@ -7,6 +7,7 @@ import com.kuroshimira.nyanpasu.network.NetworkRoute
 import com.kuroshimira.nyanpasu.wallpaper.WallpaperPrefs
 import java.net.URLEncoder
 import kotlin.random.Random
+import kotlinx.coroutines.CancellationException
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -15,6 +16,12 @@ internal object LoliconSearchClient {
 
     private const val NUM = 16
     private const val TAG = "SetuSearch"
+    private data class ScoredEntry(
+        val json: JSONObject,
+        val assetUrl: String,
+        val nicheScore: Int,
+        val qualityScore: Int,
+    )
 
     suspend fun fetchTagged(
         primaryTags: List<String>,
@@ -29,6 +36,12 @@ internal object LoliconSearchClient {
     ): String {
         val intentBlobLower = SearchScoring.intentBlob(intentSourceTags, primaryTags)
         val dropR18Items = SearchR18Policy.skipLoliconItemsMarkedR18(r18Mode)
+        val band = SearchScoring.styleBand(styleValue)
+        val primaryCount = primaryTags.count { it.isNotBlank() }
+        if (primaryCount > maxPrimaryTags(useSlider, band, sliderRelaxed, attachSoftTag)) {
+            Log.d(TAG, "skip lolicon: required tags exceed API slots")
+            return ""
+        }
 
         suspend fun tryOnce(aspect: Boolean, excludeAi: Boolean): String =
             fetchPath(
@@ -87,20 +100,15 @@ internal object LoliconSearchClient {
         withExcludeAi: Boolean,
         attachSoftTag: Boolean = false,
     ): String {
-        val params = StringBuilder("?r18=$r18Mode&size=regular")
+        val params = StringBuilder("?r18=$r18Mode&size=regular&size=original")
         val band = SearchScoring.styleBand(styleValue)
-        val primarySlots = primaryTagSlots(primaryTags, useSlider, band, sliderRelaxed)
+        val primarySlots = primaryTagSlots(primaryTags, useSlider, band, sliderRelaxed, attachSoftTag)
         primarySlots.forEach { params.append("&tag=${encode(it)}") }
         if (useSlider) {
             SearchScoring.sliderTagGroup(band, sliderRelaxed)?.let { params.append("&tag=${encode(it)}") }
         }
-        if (primarySlots.isNotEmpty() && softTags.isNotEmpty()) {
-            val chance = if (attachSoftTag) 100 else 38
-            if (Random.nextInt(100) < chance) {
-                params.append("&tag=${encode(softTags.random())}")
-            }
-        } else if (primarySlots.isEmpty() && softTags.isNotEmpty() && Random.nextInt(100) < 38) {
-            params.append("&tag=${encode(softTags.random())}")
+        if (attachSoftTag && softTags.isNotEmpty()) {
+            params.append("&tag=${encode(softTags.first())}")
         }
         if (withExcludeAi) params.append("&excludeAI=true")
         if (withAspectRatio) params.append("&aspectRatio=lt1")
@@ -113,12 +121,23 @@ internal object LoliconSearchClient {
         useSlider: Boolean,
         band: SearchScoring.StyleBand,
         sliderRelaxed: Boolean,
+        attachSoftTag: Boolean,
     ): List<String> {
         val mapped = primaryTags.map { it.trim() }.filter { it.isNotEmpty() }
         if (mapped.isEmpty()) return emptyList()
-        val sliderOccupiesSlot = useSlider && SearchScoring.sliderTagGroup(band, sliderRelaxed) != null
-        val maxPrimary = if (sliderOccupiesSlot) 2 else 3
+        val maxPrimary = maxPrimaryTags(useSlider, band, sliderRelaxed, attachSoftTag)
         return mapped.take(maxPrimary)
+    }
+
+    private fun maxPrimaryTags(
+        useSlider: Boolean,
+        band: SearchScoring.StyleBand,
+        sliderRelaxed: Boolean,
+        attachSoftTag: Boolean,
+    ): Int {
+        val sliderSlots = if (useSlider && SearchScoring.sliderTagGroup(band, sliderRelaxed) != null) 1 else 0
+        val softSlots = if (attachSoftTag) 1 else 0
+        return (3 - sliderSlots - softSlots).coerceAtLeast(0)
     }
 
     private suspend fun fetchPath(
@@ -144,9 +163,11 @@ internal object LoliconSearchClient {
         route: NetworkRoute,
     ): String {
         return try {
-            val response = AppHttpClient.getStringResilient(urlString) ?: return ""
+            val response = AppHttpClient.getString(urlString) ?: return ""
             val dataArray = JSONObject(response).optJSONArray("data") ?: return ""
             pickRegularUrl(dataArray, intentBlobLower, dropMarkedR18, route)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "lolicon: ${e.message}")
             ""
@@ -160,37 +181,73 @@ internal object LoliconSearchClient {
         route: NetworkRoute,
     ): String {
         if (dataArray.length() == 0) return ""
-        val entries = ArrayList<Pair<JSONObject, Int>>(dataArray.length())
+        val entries = ArrayList<ScoredEntry>(dataArray.length())
         val relevance = SearchNicheRegistry.specs.any { it.matchesIntentBlob(intentBlobLower) }
         for (i in 0 until dataArray.length()) {
             val o = dataArray.optJSONObject(i) ?: continue
             if (dropMarkedR18 && o.optBoolean("r18", false)) continue
             val urls = o.optJSONObject("urls") ?: continue
             val reg = urls.optString("regular", "")
-            if (reg.isEmpty()) continue
+            val original = urls.optString("original", "")
+            if (reg.isEmpty() && original.isEmpty()) continue
             val tagStr = joinTags(o.optJSONArray("tags"))
-            entries.add(o to SearchScoring.scoreTagsForNiches(tagStr, intentBlobLower))
+            val originalWidth = o.optInt("width", 0)
+            val originalHeight = o.optInt("height", 0)
+            val (regularWidth, regularHeight) =
+                SearchImageQuality.scaledWithin(
+                    originalWidth,
+                    originalHeight,
+                    1_200,
+                )
+            val asset =
+                selectAssetForRoute(
+                    regular =
+                        SearchImageQuality.Asset(
+                            url = reg,
+                            width = regularWidth,
+                            height = regularHeight,
+                            variant = SearchImageQuality.Variant.REGULAR,
+                        ),
+                    original =
+                        SearchImageQuality.Asset(
+                            url = original,
+                            width = originalWidth,
+                            height = originalHeight,
+                            extension = o.optString("ext", ""),
+                            variant = SearchImageQuality.Variant.ORIGINAL,
+                        ),
+                    route = route,
+                ) ?: continue
+            val quality = SearchImageQuality.score(asset) ?: continue
+            entries.add(
+                ScoredEntry(
+                    json = o,
+                    assetUrl = asset.url,
+                    nicheScore = SearchScoring.scoreTagsForNiches(tagStr, intentBlobLower),
+                    qualityScore = quality,
+                ),
+            )
         }
         if (entries.isEmpty()) return ""
-        if (relevance) {
-            entries.filter { it.second >= 1 }.takeIf { it.isNotEmpty() }?.let {
-                return chosenUrl(it[Random.nextInt(it.size)].first, route)
+        val eligible =
+            if (relevance) {
+                entries.filter { it.nicheScore > 0 }
+            } else {
+                entries
             }
-            entries.filter { it.second >= 0 }.takeIf { it.isNotEmpty() }?.let {
-                Log.d(TAG, "lolicon niche soft-pick")
-                return chosenUrl(it[Random.nextInt(it.size)].first, route)
-            }
-            Log.w(TAG, "lolicon niche last-resort random")
-            return chosenUrl(entries[Random.nextInt(entries.size)].first, route)
+        if (eligible.isEmpty()) {
+            Log.w(TAG, "lolicon rejected candidates that drifted from required niche")
+            return ""
         }
-        return chosenUrl(entries[Random.nextInt(entries.size)].first, route)
+        val bestScore = eligible.maxOf { it.qualityScore + it.nicheScore * 15 }
+        val pool = eligible.filter { it.qualityScore + it.nicheScore * 15 >= bestScore - QUALITY_WINDOW }
+        return chosenUrl(pool[Random.nextInt(pool.size)], route)
     }
 
-    private suspend fun chosenUrl(chosen: JSONObject, route: NetworkRoute): String {
-        val reg = chosen.getJSONObject("urls").getString("regular")
-        val pid = chosen.optLong("pid", 0L)
+    private suspend fun chosenUrl(chosen: ScoredEntry, route: NetworkRoute): String {
+        val pid = chosen.json.optLong("pid", 0L)
         val preferMirror = NetworkEnvironment.preferPixivMirrorFirst(route)
-        return PixivIllustResolver.bestImageUrl(pid, reg, preferMirrorFirst = preferMirror)
+        return PixivIllustResolver.bestImageUrl(pid, chosen.assetUrl, preferMirrorFirst = preferMirror)
     }
 
     private fun joinTags(tags: JSONArray?): String {
@@ -209,4 +266,17 @@ internal object LoliconSearchClient {
         } catch (_: Exception) {
             str
         }
+
+    internal fun selectAssetForRoute(
+        regular: SearchImageQuality.Asset,
+        original: SearchImageQuality.Asset,
+        route: NetworkRoute,
+    ): SearchImageQuality.Asset? {
+        if (route == NetworkRoute.RESTRICTED || route == NetworkRoute.METERED) {
+            SearchImageQuality.chooseBest(listOf(regular))?.let { return it }
+        }
+        return SearchImageQuality.chooseBest(listOf(original, regular))
+    }
+
+    private const val QUALITY_WINDOW = 6
 }
