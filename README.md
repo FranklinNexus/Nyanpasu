@@ -1,102 +1,72 @@
 <div align="center">
-  <img src="app/src/main/ic_launcher-playstore.png" width="120" alt="Nyanpasu" />
+  <img src="app/src/main/ic_launcher-playstore.png" width="112" alt="Nyanpasu Wallpaper logo" />
 
   <h1>Nyanpasu Wallpaper</h1>
 
-  <p><b>Nyanpasu~ (〃＾▽＾〃)</b></p>
+  <p><strong>解锁手机，再心动一次。</strong></p>
+  <p>一款懂主屏与锁屏的 Android ACG 自动壁纸应用。</p>
 
   <p>
-    <b>Unlock your phone. Fall in love again.</b><br/>
-    解锁手机，再心动一次 —— 真正搞懂双屏壁纸的 ACG 壁纸 App
+    <a href="https://github.com/FranklinNexus/Nyanpasu/releases/latest"><img src="https://img.shields.io/github/v/release/FranklinNexus/Nyanpasu?style=flat-square&color=ff80ab" alt="Latest release" /></a>
+    <a href="https://github.com/FranklinNexus/Nyanpasu/releases/latest"><img src="https://img.shields.io/badge/Android-7.0%2B-3ddc84?style=flat-square" alt="Android 7.0+" /></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-4c8bf5?style=flat-square" alt="MIT License" /></a>
   </p>
 
-  <p><i>每日自动换图 · 主屏 / 锁屏可联动可独立 · 永久免费 · 无广告 · 开源</i></p>
+  <p>
+    <a href="https://github.com/FranklinNexus/Nyanpasu/releases/latest"><img src="https://img.shields.io/badge/下载最新版_APK-ff4081?style=for-the-badge&labelColor=252536" alt="Download latest APK" /></a>
+  </p>
 
-  <br/>
-
-  <a href="https://github.com/FranklinNexus/Nyanpasu/releases/latest">
-    <img src="https://img.shields.io/github/v/release/FranklinNexus/Nyanpasu?style=flat-square&color=FF80AB" alt="Latest Release">
-  </a>
-  <a href="LICENSE">
-    <img src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" alt="License">
-  </a>
-  <a href="https://github.com/FranklinNexus/Nyanpasu/releases/latest">
-    <img src="https://img.shields.io/badge/Android-7.0%2B-3DDC84?style=flat-square" alt="Android 7.0+">
-  </a>
-
-  <br/><br/>
-
-  <a href="https://github.com/FranklinNexus/Nyanpasu/releases/latest">
-    <img src="https://img.shields.io/badge/⬇_Download_APK-FF4081?style=for-the-badge&labelColor=1a1a2e" alt="Download APK">
-  </a>
-
-  <br/><br/>
-
-  <sub>Free forever · No ads · No tracking · Open source</sub>
-
+  <sub>永久免费 · 无广告 · 无统计 · 开源</sub>
 </div>
 
-<br/>
+## 这是什么？
 
-## 📸 Gallery
+Nyanpasu 会按照你的标签与内容偏好寻找图片，完成适合屏幕的裁切，并应用到主屏、锁屏或两者。它既可以手动刷新，也可以在后台定时更新；A/B 预下载队列让下一张壁纸尽可能即点即用，弱网或暂时离线时也有机会正常切换。
 
 <div align="center">
-  <img src="screenshots/01_main.jpg" width="24%" alt="Main interface" />
-  <img src="screenshots/02_features.jpg" width="24%" alt="Tags and modes" />
-  <img src="screenshots/03_result.jpg" width="24%" alt="Applied result" />
-  <img src="screenshots/04_dual.jpg" width="24%" alt="Dual-screen mode" />
-  <br/><br/>
-  <sub>主界面 · 标签与模式 · 实机效果 · 异色双图</sub>
+  <img src="screenshots/01_main.jpg" width="24%" alt="Nyanpasu main screen" />
+  <img src="screenshots/02_features.jpg" width="24%" alt="Tags and wallpaper modes" />
+  <img src="screenshots/03_result.jpg" width="24%" alt="Wallpaper result" />
+  <img src="screenshots/04_dual.jpg" width="24%" alt="Independent home and lock wallpapers" />
 </div>
 
-<br/>
+## 功能亮点
 
-## ✨ 为什么选 Nyanpasu?
+- **主屏 / 锁屏自由组合**：同色模式让两块屏幕共用一张图，异色模式分别寻找并应用不同图片，也可以只管理其中一块屏幕。
+- **所见即所得预览**：缩放、拖动并调整构图，预览中的裁切就是最终壁纸效果。
+- **Smart Tags**：Required Tag 始终作为硬约束；Preferred Tag 优先匹配，找不到时再有限回退。
+- **三档内容偏好**：通过 Pure / Mix / NSFW 滑条调整搜索策略。
+- **快速 Refresh**：优先使用已准备好的本地壁纸；未命中时自动完成搜索、下载、处理、应用与保存。
+- **自动换图**：支持每天 7:00，或每 6 / 12 / 24 小时更新。
+- **历史与保存**：最多撤销 5 次，并可将当前壁纸保存到系统相册。
+- **网络自适应**：综合端点成功率、延迟与网络类型选择图片源，并为计量网络降低资源档位。
+- **看板娘**：内置 200+ 条互动台词；连续点击 Logo 10 次还有彩蛋。
+- **本地优先**：没有广告、分析 SDK 或账号系统；应用设置与壁纸文件保存在设备上。
 
-一句话：**帮你找图、裁图、设壁纸 —— 主屏和锁屏，要一样还是不一样，你说了算。**
+### 双屏模式
 
-### 🌸 双屏引擎 · Dual-Stream
-
-| 按钮颜色 | 含义 | 效果 |
+| 按钮状态 | 含义 | 结果 |
 |:---:|:---|:---|
-| **粉 Pink** | 同色联动 | 主屏 & 锁屏用**同一张**壁纸 |
-| **蓝 Blue** | 异色双图 | 主屏 & 锁屏**各一张**，按 Pixiv 去重 |
-| **灰 Off** | 关闭 | 不自动管理该屏 |
+| 粉色 | 同色联动 | 主屏与锁屏使用同一张壁纸 |
+| 蓝色 | 异色双图 | 主屏与锁屏分别使用不同壁纸 |
+| 灰色 | 关闭 | 不管理对应屏幕 |
 
-> 点预览上的 **Home / Lock** 可切换预览；所见即所得，裁切后就是最终壁纸。
+点击预览区域的 **Home / Lock** 标签可以切换当前预览。
 
-### 核心功能
+## 安装
 
-| | 功能 | 说明 |
-|:---:|:---|:---|
-| 🖼️ | **WYSIWYG 预览** | 双指缩放、拖动构图；预览框里什么样，手机上就什么样 |
-| 🔍 | **Smart Tags** | **Required 🔒** 始终保留语义；**Preferred** 优先匹配、无结果再回退 |
-| ☁️ | **口味滑条** | Pure / Mix / NSFW 三档，随滑条调节搜图策略 |
-| 🤖 | **看板娘** | 200+ 台词，会接 tag 梗；连点 Logo **10 次**有彩蛋 🎉 |
-| ⚡ | **Refresh** | 优先即时应用后台 prepared item；未命中时再联网搜索 |
-| ⏰ | **自动换图** | 每天 **7:00**，或每 **6 / 12 / 24** 小时 |
-| 🔙 | **Undo & 保存** | 最多回退 5 张历史；一键存相册 |
-| 🛡️ | **隐私** | 无广告、无统计、不上传云端；图只存本机 → [Privacy Policy](PRIVACY_POLICY.md) |
-| 📱 | **OEM 适配** | 针对小米 / 华为 / OPPO / vivo 等做了壁纸写入兼容 |
+1. 前往 [Releases](https://github.com/FranklinNexus/Nyanpasu/releases/latest)。
+2. 下载最新版 `app-release.apk`。
+3. 在 Android 设备上安装并授予需要的壁纸权限。
+4. 选择目标屏幕与偏好，点击 **Refresh ✨**。
 
-<br/>
+系统要求：Android 7.0（API 24）或更高版本。华为 / 荣耀设备建议关闭「杂志锁屏」，以免系统覆盖应用设置的锁屏壁纸。
 
-## 📥 下载 · Download
+> NSFW 模式可能返回不适合未成年人的内容，请根据所在地区规定与个人情况谨慎使用。
 
-**30 秒上手：**
+## 从源码构建
 
-1. 打开 **[Releases → Latest](https://github.com/FranklinNexus/Nyanpasu/releases/latest)**
-2. 下载 **`app-release.apk`**
-3. 安装 → 授予壁纸权限 → 点 **Refresh ✨**
-
-> **华为 / 荣耀用户：** 建议关闭「杂志锁屏」，效果更好。  
-> **系统要求：** Android 7.0（API 24）及以上
-
-<br/>
-
-## 🛠 开发者 · Developers
-
-Kotlin · Coroutines · WorkManager · Coil · Material 3
+环境要求：JDK 17、Android SDK 34。
 
 ```bash
 git clone https://github.com/FranklinNexus/Nyanpasu.git
@@ -105,18 +75,29 @@ cd Nyanpasu
 # Linux / macOS
 ./gradlew assembleDebug
 
-# Windows（推荐，避免 R.jar 锁定）
+# Windows（使用独立输出目录，减少构建文件锁冲突）
 .\scripts\build.ps1 -Test
 ```
 
-Release 构建与签名说明见 [`keystore.properties.example`](keystore.properties.example) · 变更记录 [`CHANGELOG.md`](CHANGELOG.md) · 贡献 [`CONTRIBUTING.md`](CONTRIBUTING.md)
+主要技术栈：Kotlin、Android Views / View Binding、Coroutines、WorkManager、OkHttp、Coil、PhotoView 与 Material Components。
+
+项目将构建产物写入 `.out/`。Release 签名配置请参考 [`keystore.properties.example`](keystore.properties.example)，请勿提交真实密钥或密码。
+
+## 项目文档
+
+- [更新日志](CHANGELOG.md)
+- [贡献指南](CONTRIBUTING.md)
+- [隐私政策](PRIVACY_POLICY.md)
+- [壁纸状态与流水线约束](docs/WALLPAPER_STATE.md)
+- [MIT License](LICENSE)
+
+## 隐私
+
+Nyanpasu 不收集个人信息，不包含广告或行为分析，也不会将壁纸历史上传到开发者服务器。搜索与下载壁纸时，应用会直接请求第三方图片 API 和图片托管服务；这些服务可能按照各自的隐私政策处理网络请求。完整说明见 [隐私政策](PRIVACY_POLICY.md)。
 
 ---
 
 <div align="center">
-
-**Made with ❤ by [KuroshiMira](https://WisdomEchoes.net)** · [Telegram](https://t.me/FranklinNexus)
-
-*Nyanpasu~ 锁屏见。(ﾉ>ω&lt;)ﾉ*
-
+  <p>Made with ❤ by <a href="https://WisdomEchoes.net">KuroshiMira</a> · <a href="https://t.me/FranklinNexus">Telegram</a></p>
+  <p><em>Nyanpasu~ 锁屏见。(ﾉ&gt;ω&lt;)ﾉ</em></p>
 </div>
