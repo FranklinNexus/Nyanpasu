@@ -1,147 +1,106 @@
 # Privacy Policy for Nyanpasu Wallpaper
 
-**Last Updated**: June 13, 2026
+**Last updated:** July 12, 2026
 
-## Overview
+## Summary
 
-Nyanpasu Wallpaper ("the App") is committed to protecting your privacy. This policy explains our data practices.
+Nyanpasu Wallpaper does not run an account service, advertising service, analytics
+service, or developer-operated backend. The developer does not intentionally collect
+or receive personal data from the app.
 
-## Data Collection
+The app does contact third-party image APIs and image hosts to search for and download
+wallpapers. Those services necessarily receive normal network metadata such as your IP
+address, TLS connection metadata, and HTTP headers. Search requests can also contain the
+tags and content mode that you selected.
 
-**We do NOT collect, store, or share any personal user data.**
+## Data handled on your device
 
-### What We Access
+The app stores the following data locally:
 
-1. **Internet Connection**
-   - **Purpose**: Download wallpaper images from public APIs (Lolicon API/Pixiv)
-   - **Data**: No personal information is transmitted
-   - **Storage**: Images are saved locally on your device only
+- Home and lock-screen target settings, automatic-update settings, content mode, and tags.
+- Recently used source URLs, used only to reduce duplicate wallpapers.
+- Downloaded, prepared, current, and up to five historical wallpaper images.
+- WorkManager identifiers and timestamps used to recover background jobs.
+- Short-lived endpoint latency and reliability measurements. These remain in memory and
+  are cleared when the active network session changes or the process exits.
 
-2. **Local Storage**
-   - **Purpose**: Store downloaded wallpapers and app preferences
-   - **Location**: Private app directory (`/data/data/com.kuroshimira.nyanpasu/`, debug builds use `com.kuroshimira.nyanpasu.debug`)
-   - **Access**: Only accessible by the App, never shared
+The app does not upload this local state to the developer. Android cloud backup and
+device-transfer backup are explicitly disabled for the app's preferences and wallpaper
+files.
 
-3. **Wallpaper Permission**
-   - **Purpose**: Apply images as your device wallpaper
-   - **Scope**: Standard Android wallpaper API only
+## Third-party network services
 
-### What We DON'T Collect
+Depending on content mode, availability, and network conditions, the app may contact:
 
-- ❌ No personal information (name, email, phone number)
-- ❌ No location data
-- ❌ No browsing history
-- ❌ No analytics or tracking
-- ❌ No advertising identifiers
-- ❌ No device identifiers (beyond standard Android)
-- ❌ No crash reports (unless you manually submit via app store)
+- Lolicon API and Pixiv/Pixiv image hosts.
+- Danbooru.
+- Konachan and Yande.re.
+- Safebooru, TBIB, and Xbooru.
+- Approved HTTPS image mirrors or CDNs used as download fallbacks.
 
-## Third-Party Services
+Requests may disclose:
 
-### Lolicon API
-- **URL**: https://api.lolicon.app/
-- **Purpose**: Image source for wallpapers
-- **Data Shared**: Search tags only (e.g., "genshin", "blue_archive")
-- **Privacy Policy**: [Lolicon API Privacy](https://api.lolicon.app/#/setu)
+- Your public IP address and ordinary connection metadata.
+- The app's User-Agent and the requested API/image URL.
+- Search tags, rating/content mode, style filters, and pagination parameters.
 
-### No Other Third Parties
-- ❌ No Google Analytics
-- ❌ No Firebase
-- ❌ No Ad Networks
-- ❌ No Social Media SDKs
+These services are independent data controllers and apply their own privacy and
+retention policies. Nyanpasu does not send advertising identifiers, contacts, precise
+location, account credentials, or a developer-generated device identifier.
 
-## Data Storage
+All app-generated API and image requests use HTTPS. A VPN, proxy, DNS provider, device
+vendor, or network operator may still observe connection metadata according to its own
+policies.
 
-All data is stored **locally on your device**:
+## Permissions
 
-### Stored Data
-- Downloaded wallpaper images (PNG format)
-- App preferences (tags, schedule settings, dual-mode state)
-- Wallpaper history (last 5 wallpapers for undo feature; home and lock screen when enabled)
+- **INTERNET**: Search for and download wallpapers.
+- **ACCESS_NETWORK_STATE**: Avoid unnecessary network work and adapt source ordering.
+- **SET_WALLPAPER**: Apply images through Android's WallpaperManager.
+- **RECEIVE_BOOT_COMPLETED**: Restore automatic updates after reboot or app upgrade.
+- **POST_NOTIFICATIONS** (Android 13+, optional): Notify you after an automatic update.
+  Automatic updates can still run if this permission is denied.
+- **SCHEDULE_EXACT_ALARM** (Android 12+, optional): Run the daily 7:00 schedule more
+  precisely. If denied, the app uses WorkManager and execution may be delayed.
+- **WRITE_EXTERNAL_STORAGE** (Android 9 and earlier, optional): Save a wallpaper to the
+  public Pictures folder after you press Save. Android 10+ uses MediaStore without this
+  permission.
 
-### Data Retention
-- **Wallpapers**: Stored until you uninstall the app or manually clear data
-- **History**: Automatically deleted after 7 days (undo stack persisted in app preferences)
-- **Preferences**: Retained until app uninstall
+## Retention and deletion
 
-### Data Deletion
-To delete all app data:
-1. **Android Settings** → **Apps** → **Nyanpasu**
-2. **Storage** → **Clear Data**
+- Prepared and current wallpapers remain until replaced, app data is cleared, or the app
+  is uninstalled.
+- The undo stack keeps at most five entries. Unreferenced history files older than seven
+  days are removed.
+- Preferences remain until app data is cleared or the app is uninstalled.
+- In-memory endpoint health data is not persisted.
 
-Or simply uninstall the app.
+To remove all local data, open Android Settings > Apps > Nyanpasu > Storage and choose
+Clear data, or uninstall the app. Images that you explicitly saved to Pictures/Nyanpasu
+are public media files and must be deleted from your gallery or file manager.
 
-## Permissions Explained
+## Logs and diagnostics
 
-### Required Permissions
+The app writes operational messages to Android Logcat for local debugging. It does not
+upload logs automatically. Do not include unrelated device logs when filing a public bug
+report; review them before sharing.
 
-1. **INTERNET**
-   - **Why**: Download wallpaper images
-   - **When**: Only when you tap "Refresh" or enable Auto-Update
+## Children's privacy and content
 
-2. **SET_WALLPAPER**
-   - **Why**: Apply images as wallpaper
-   - **When**: Only when you toggle Home/Lock buttons
+The app is not directed to children. Pure mode applies conservative filters, but public
+third-party image sources cannot be guaranteed to classify every image correctly. Mix
+and NSFW modes may return adult or otherwise sensitive material.
 
-### Optional Permissions
+## Open source and contact
 
-3. **WRITE_EXTERNAL_STORAGE** (Android 9 and below)
-   - **Why**: Save wallpapers to Gallery when you tap "Save"
-   - **When**: Only when you manually tap the Save button
-   - **Note**: On Android 10+, we use Scoped Storage (no permission needed)
+The implementation can be reviewed at
+[FranklinNexus/Nyanpasu](https://github.com/FranklinNexus/Nyanpasu).
 
-4. **RECEIVE_BOOT_COMPLETED**
-   - **Why**: Resume scheduled wallpaper updates after device restart
-   - **When**: Only if you enable Auto-Update
+Questions or privacy reports can be sent through:
 
-## Children's Privacy
+- [GitHub Issues](https://github.com/FranklinNexus/Nyanpasu/issues)
+- [Telegram @FranklinNexus](https://t.me/FranklinNexus)
+- [Wisdom Echoes](https://WisdomEchoes.net)
 
-This app is **not directed at children under 13**. We do not knowingly collect data from children. If you believe a child has provided data through our app, please contact us immediately.
-
-**Content Warning**: Wallpapers are sourced from public anime image APIs. While we use safe tags by default, we cannot guarantee 100% SFW content. Parental guidance is recommended.
-
-## Open Source
-
-Nyanpasu is **open source**! You can verify our privacy practices by reviewing the source code:
-
-**GitHub Repository**: [https://github.com/YourUsername/ACGWallpaper](https://github.com/YourUsername/ACGWallpaper)
-
-## Changes to This Policy
-
-We may update this policy occasionally. Changes will be posted here with a new "Last Updated" date. Continued use of the app constitutes acceptance of any changes.
-
-## Your Rights (GDPR/CCPA)
-
-Since we **don't collect personal data**, most data rights don't apply. However:
-
-- ✅ **Right to Access**: All your data is stored locally on your device
-- ✅ **Right to Delete**: Uninstall the app or clear app data
-- ✅ **Right to Opt-Out**: Don't use the app, or disable Auto-Update
-
-## Contact
-
-If you have questions about this Privacy Policy:
-
-- **Developer**: KuroshiMira
-- **Email**: [Your Email Here]
-- **Telegram**: [@FranklinNexus](https://t.me/FranklinNexus)
-- **Blog**: [Wisdom Echoes](https://WisdomEchoes.net)
-
-## Transparency Pledge
-
-We believe in radical transparency:
-
-1. **No Data Collection**: We genuinely don't want your data
-2. **Open Source**: Verify the code yourself
-3. **No Monetization**: No ads, no tracking, no data selling
-4. **Built with Love**: This is a passion project for the anime community
-
----
-
-**TL;DR**: 
-- We don't collect your data.
-- All images stored locally.
-- No analytics, no ads, no tracking.
-- Open source - check the code!
-
-**Nyanpasu~ (〃＾▽＾〃) 🔒**
+Material changes to this policy will be recorded in the repository and reflected by the
+date above.

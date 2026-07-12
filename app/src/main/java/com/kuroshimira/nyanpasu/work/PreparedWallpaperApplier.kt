@@ -70,6 +70,12 @@ object PreparedWallpaperApplier {
                     if (!WallpaperPrefs.applyOutcomeComplete(homeState, lockState, applyResult)) {
                         return@withWriteLock WallpaperJobOutcome(ok = false, applyResult = applyResult)
                     }
+                    if (!canConsume() ||
+                        WallpaperPrefs.readHomeLockState(prefs) != (homeState to lockState) ||
+                        WallpaperPrefs.prefetchSnapshotFingerprint(prefs) != expectedFingerprint
+                    ) {
+                        return@withWriteLock WallpaperJobOutcome.superseded()
+                    }
 
                     val sourceUrl = WallpaperPrefs.readBufferSourceUrl(prefs, slot)
                     val destination = if (homeState > 0) WallpaperFiles.HOME else WallpaperFiles.LOCK

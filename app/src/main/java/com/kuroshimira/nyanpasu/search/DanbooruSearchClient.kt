@@ -148,7 +148,7 @@ internal object DanbooruSearchClient {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.e(TAG, "danbooru: ${e.message}")
+            Log.e(TAG, "danbooru failed type=${e.javaClass.simpleName}")
             ""
         }
     }

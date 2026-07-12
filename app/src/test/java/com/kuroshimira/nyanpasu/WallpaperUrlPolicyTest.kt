@@ -31,4 +31,11 @@ class WallpaperUrlPolicyTest {
     fun isAllowed_requiresHttps() {
         assertFalse(WallpaperUrlPolicy.isAllowed("http://i.pixiv.re/img.jpg"))
     }
+
+    @Test
+    fun isHostAllowed_acceptsConfiguredXbooruDomain() {
+        assertTrue(WallpaperUrlPolicy.isHostAllowed("img.xbooru.com"))
+        assertFalse(WallpaperUrlPolicy.isHostAllowed("img.xbooru.org"))
+        assertFalse(WallpaperUrlPolicy.isHostAllowed("api.yetal.ml"))
+    }
 }

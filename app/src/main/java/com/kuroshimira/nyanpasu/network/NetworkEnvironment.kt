@@ -17,7 +17,6 @@ enum class NetworkRoute {
 object NetworkEnvironment {
 
     private const val LOLICON = "https://api.lolicon.app/setu/v2"
-    private const val YETAL = "https://api.yetal.ml/setu/v2"
 
     fun classify(context: Context): NetworkRoute {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
@@ -57,7 +56,7 @@ object NetworkEnvironment {
                 NetworkRoute.METERED,
                 NetworkRoute.NORMAL,
                 NetworkRoute.OFFLINE
-                -> listOf(LOLICON, YETAL)
+                -> listOf(LOLICON)
             },
         )
 

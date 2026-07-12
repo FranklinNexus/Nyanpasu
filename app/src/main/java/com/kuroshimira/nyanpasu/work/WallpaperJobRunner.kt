@@ -202,6 +202,10 @@ object WallpaperJobRunner {
                 return WallpaperJobOutcome(ok = true)
             }
 
+            if (!canPersist()) {
+                Log.d(TAG, "Job settings changed before system apply")
+                return WallpaperJobOutcome.superseded()
+            }
             if (dual && lockBitmapForApply == null) {
                 Log.e(TAG, "Dual mode required but no lock bitmap; aborting without saving files")
                 return WallpaperJobOutcome(
@@ -228,6 +232,10 @@ object WallpaperJobRunner {
                 lockSearchFailed = lockSearchFailed,
                 lockDownloadFailed = lockDownloadFailed,
             )
+            if (!canPersist()) {
+                Log.d(TAG, "Job settings changed before local persistence")
+                return WallpaperJobOutcome.superseded()
+            }
 
             fun persistHomeFiles() {
                 if (homeRequired) {
@@ -254,6 +262,11 @@ object WallpaperJobRunner {
             if (!ok) {
                 Log.e(TAG, "Wallpaper apply incomplete home=${applyResult.homeOk} lock=${applyResult.lockOk}")
                 if (applyResult.homeOk) {
+                    // The old lock file belongs to the previous Home/Lock pair. Keeping it would
+                    // make the new partial pair look complete and suppress the complement job.
+                    if (WallpaperPipeline.shouldInvalidateStoredLock(homeState, lockState, applyResult)) {
+                        WallpaperFiles.lockFile(context).delete()
+                    }
                     persistHomeFiles()
                     WallpaperPrefs.markSystemSyncedIfComplete(context, homeState, lockState, applyResult)
                 }
@@ -308,7 +321,11 @@ object WallpaperJobRunner {
         lockState: Int,
         r18Mode: Int,
         downloadBitmap: suspend (String) -> Bitmap?,
+        canPersist: () -> Boolean = { true },
     ): WallpaperJobOutcome = withContext(Dispatchers.IO) {
+        if (!canPersist()) {
+            return@withContext WallpaperJobOutcome.superseded()
+        }
         if (!WallpaperTargetMode.isDualMode(homeState, lockState)) {
             return@withContext WallpaperJobOutcome(ok = true)
         }
@@ -360,8 +377,14 @@ object WallpaperJobRunner {
         val lockBitmap = ImageProcessor.centerCrop(context, lockRaw, recycleSource = true)
         try {
             return@withContext WallpaperWriteGuard.withWriteLock {
+                if (!canPersist()) {
+                    return@withWriteLock WallpaperJobOutcome.superseded()
+                }
                 WallpaperHistory.backup(context)
 
+                if (!canPersist()) {
+                    return@withWriteLock WallpaperJobOutcome.superseded()
+                }
                 val applyResult =
                     WallpaperApplier.applyForStates(
                         context = context,
@@ -379,6 +402,9 @@ object WallpaperJobRunner {
                         lockSearchFailed = false,
                         lockDownloadFailed = false,
                     )
+                if (!canPersist()) {
+                    return@withWriteLock WallpaperJobOutcome.superseded()
+                }
                 if (!ok) {
                     return@withWriteLock WallpaperJobOutcome(ok = false, applyResult = applyResult)
                 }
@@ -401,15 +427,11 @@ object WallpaperJobRunner {
         r18Mode: Int,
         homeUrl: String,
     ): Pair<String, Boolean> {
-        val lockCtx = searchCtx.copy(recentUrls = searchCtx.recentUrls + homeUrl)
         return try {
             withTimeout(SEARCH_TIMEOUT_LOCK_MS) {
-                var lockUrl = SetuSearchEngine.search(context, lockCtx, r18Mode)
+                val lockUrl = SetuSearchEngine.searchDistinct(context, searchCtx, r18Mode, homeUrl)
                 if (lockUrl.isEmpty() || WallpaperImageIdentity.isSameImage(lockUrl, homeUrl)) {
-                    lockUrl = SetuSearchEngine.searchDistinct(context, lockCtx, r18Mode, homeUrl)
-                }
-                if (lockUrl.isEmpty() || WallpaperImageIdentity.isSameImage(lockUrl, homeUrl)) {
-                    Log.w(TAG, "Independent lock: no distinct URL (home=$homeUrl lock=$lockUrl)")
+                    Log.w(TAG, "Independent lock: no distinct URL")
                     "" to true
                 } else {
                     lockUrl to false

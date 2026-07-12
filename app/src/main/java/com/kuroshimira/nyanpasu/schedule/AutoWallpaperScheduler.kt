@@ -13,7 +13,6 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
-import com.kuroshimira.nyanpasu.ui.MainActivity
 import com.kuroshimira.nyanpasu.wallpaper.WallpaperPrefs
 import com.kuroshimira.nyanpasu.work.WallpaperWorker
 import com.kuroshimira.nyanpasu.work.WallpaperWorkNames
@@ -28,7 +27,7 @@ enum class ScheduleResult {
 }
 
 /**
- * 自动换壁纸调度：Daily 7:00 优先 [AlarmManager.setAlarmClock]；
+ * 自动换壁纸调度：Daily 7:00 优先使用可在 Doze 中触发的精确闹钟；
  * 无精确闹钟权限时用 OneTimeWork 链在 7:00 触发；6/12/24h 用 PeriodicWork。
  * Worker 在 IS_AUTO 时从 SharedPreferences 读最新配置。
  */
@@ -41,7 +40,6 @@ object AutoWallpaperScheduler {
     const val WORK_DAILY_CHAIN = WallpaperWorkNames.AUTO_DAILY_CHAIN
     const val ACTION_ALARM = "com.kuroshimira.nyanpasu.ACTION_AUTO_WALLPAPER_ALARM"
     private const val ALARM_REQUEST_CODE = 1001
-    private const val SHOW_INTENT_REQUEST_CODE = 1002
     private const val DAILY_HOUR = 7
     private const val DAILY_MINUTE = 0
 
@@ -170,9 +168,7 @@ object AutoWallpaperScheduler {
         }
     }
 
-    /**
-     * 从设置返回时轻量 reconcile：仅尝试 Daily 链 → 精确闹钟升级，不重置周期/链计时。
-     */
+    /** 从设置返回时对齐 Daily 调度权限；不会重置 6/12/24h 的周期计时。 */
     fun reconcileOnResume(context: Context): ScheduleResult? {
         val prefs = WallpaperPrefs.prefs(context)
         if (!WallpaperPrefs.isAutoUpdateEnabled(prefs) || !WallpaperPrefs.canApplyWallpaper(prefs)) {
@@ -181,13 +177,41 @@ object AutoWallpaperScheduler {
         if (WallpaperPrefs.readScheduleIndex(prefs) != 0) return null
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        if (!alarmManager.canScheduleExactAlarms()) return null
+        if (!alarmManager.canScheduleExactAlarms()) {
+            cancelDailyAlarm(context)
+            scheduleDailyWorkChain(context, ExistingWorkPolicy.KEEP)
+            WallpaperPrefs.markScheduledIndex(prefs, 0)
+            return ScheduleResult.DAILY_FALLBACK_CHAIN
+        }
         return if (scheduleDailyAlarm(context)) {
             cancelDailyWorkChain(context)
             ScheduleResult.DAILY_ALARM
         } else {
             null
         }
+    }
+
+    /** 系统时间或时区变化后，只重排 Daily 7:00；6/12/24h 的周期锚点保持不变。 */
+    fun onWallClockChanged(context: Context): ScheduleResult? {
+        val prefs = WallpaperPrefs.prefs(context)
+        if (!WallpaperPrefs.isAutoUpdateEnabled(prefs) ||
+            !WallpaperPrefs.canApplyWallpaper(prefs) ||
+            WallpaperPrefs.readScheduleIndex(prefs) != 0
+        ) {
+            return null
+        }
+
+        cancelDailyAlarm(context)
+        cancelDailyWorkChain(context)
+        val result =
+            if (scheduleDailyAlarm(context)) {
+                ScheduleResult.DAILY_ALARM
+            } else {
+                scheduleDailyWorkChain(context)
+                ScheduleResult.DAILY_FALLBACK_CHAIN
+            }
+        WallpaperPrefs.markScheduledIndex(prefs, 0)
+        return result
     }
 
     private fun rescheduleDailyTick(context: Context) {
@@ -254,15 +278,11 @@ object AutoWallpaperScheduler {
         val triggerAt = nextClockEpochMillis(DAILY_HOUR, DAILY_MINUTE)
         val operation = alarmPendingIntent(context)
         val scheduled = tryScheduleExactAlarm {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                alarmManager.setAlarmClock(
-                    AlarmManager.AlarmClockInfo(triggerAt, showAppPendingIntent(context)),
-                    operation,
-                )
-            } else {
-                @Suppress("DEPRECATION")
-                alarmManager.setExact(AlarmManager.RTC_WAKEUP, triggerAt, operation)
-            }
+            alarmManager.setExactAndAllowWhileIdle(
+                AlarmManager.RTC_WAKEUP,
+                triggerAt,
+                operation,
+            )
         }
         if (scheduled) Log.d(TAG, "Daily alarm scheduled at $triggerAt")
         return scheduled
@@ -291,6 +311,7 @@ object AutoWallpaperScheduler {
         val hours = INTERVAL_HOURS[index].toLong()
         val request = PeriodicWorkRequestBuilder<WallpaperWorker>(hours, TimeUnit.HOURS)
             .setInitialDelay(hours, TimeUnit.HOURS)
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.MINUTES)
             .setInputData(
                 workDataOf(
                     "IS_URGENT" to true,
@@ -319,13 +340,4 @@ object AutoWallpaperScheduler {
         )
     }
 
-    private fun showAppPendingIntent(context: Context): PendingIntent {
-        val intent = Intent(context, MainActivity::class.java)
-        return PendingIntent.getActivity(
-            context,
-            SHOW_INTENT_REQUEST_CODE,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-    }
 }

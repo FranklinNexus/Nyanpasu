@@ -41,6 +41,7 @@
 - **I6** Lock 开启 ⇒ `lockOk` 必须为 true，Lock-only 也不能被默认成功值绕过
 - **I7** 从联动切到异色双图 ⇒ 清除相同 lock 文件，并下载第二张
 - **I8** 周期 Worker 普通失败 ⇒ 本轮结束但 PeriodicWork 保持可调度
+- **I9** urgent / complement 的设置快照变化 ⇒ apply 前返回 superseded，不提交旧配置
 
 ## 代码入口
 

@@ -137,9 +137,9 @@ internal object SearchNicheRegistry {
                         "ケモノ",
                         "福瑞",
                     ),
-                orGroup = "furry|kemono|animal_ears",
-                fallbackSingles = listOf("furry", "kemono", "animal_ears"),
-                loliconPositive = arrayOf("furry", "kemono", "animal ears", "animal_ears"),
+                orGroup = "furry|kemono",
+                fallbackSingles = listOf("furry", "kemono"),
+                loliconPositive = arrayOf("furry", "kemono"),
                 loliconDrift = arrayOf(),
                 danbooruBoostOrs = listOf("~furry", "~kemono"),
             ),
@@ -342,7 +342,7 @@ object TagExpander {
         return userTags
             .filterNot { raw ->
                 val value = normalize(raw)
-                aliases.any { alias -> markerMatches(value, alias) }
+                aliases.any { alias -> value == alias }
             }
             .map { mapSingle(it) }
             .filter { it.isNotEmpty() }
@@ -350,13 +350,6 @@ object TagExpander {
 
     private fun normalize(value: String): String =
         value.trim().lowercase().removePrefix("#").replace(' ', '_')
-
-    private fun markerMatches(value: String, marker: String): Boolean =
-        if (marker.length <= 3 && marker.all { it.isLetterOrDigit() }) {
-            value == marker
-        } else {
-            value == marker || marker in value || value in marker
-        }
 
     private fun mapSingle(input: String): String {
         val lower = input.trim().lowercase()

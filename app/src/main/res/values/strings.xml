@@ -70,6 +70,10 @@
     <string name="toast_auto_need_target">请先开启 Home 或 Lock 壁纸开关，自动更新才会生效。</string>
     <string name="toast_alarm_fallback">无法使用精确闹钟，已改为每日 7:00 左右通过后台任务自动换壁纸。</string>
     <string name="toast_exact_alarm_request">请在系统设置中允许「闹钟与提醒」，以确保每日 7:00 准时换壁纸。</string>
+    <string name="oem_background_guide_title">让自动换图准时工作 🌸</string>
+    <string name="oem_background_guide_message">华为 / 荣耀系统可能会休眠后台任务。请在应用设置中将电池用量设为「允许后台活动」或「不受限制」，并在「应用启动管理」中允许自动启动、关联启动和后台运行。\n\n6 / 12 / 24 小时更新由 Android 后台调度，系统可能会稍微延后执行。</string>
+    <string name="oem_background_guide_open_settings">打开应用设置</string>
+    <string name="oem_background_guide_later">知道了</string>
     <string name="status_dual_fetching">正在匹配锁屏专用壁纸…</string>
     <string name="status_dual_in_progress">后台正在获取锁屏壁纸…</string>
     <string name="status_dual_need_refresh">锁屏壁纸未就绪，请点 Refresh</string>
@@ -83,8 +87,8 @@
     <string name="toast_history_empty">No history available</string>
     <string name="toast_undo_apply_failed">壁纸文件已恢复，但写入系统失败，请检查权限。</string>
     <string name="toast_nothing_to_save">No wallpaper to save yet. Try refreshing first!</string>
-    <string name="toast_save_permission">Failed to save. Check storage permission</string>
-    <string name="toast_save_failed">Save failed. Grant storage permission in settings</string>
+    <string name="toast_save_permission">Storage permission is required to save this wallpaper.</string>
+    <string name="toast_save_failed">Could not save this wallpaper. Check available storage and try again.</string>
     <string name="toast_target_updated">%1$s Updated! (Perfect Fit) ✨</string>
     <string name="toast_target_apply_failed">未能写入系统壁纸（%1$s），请检查权限或杂志锁屏设置</string>
     <string name="toast_target_wallpaper_applied">%1$s wallpaper applied! ✨</string>
@@ -136,8 +140,15 @@
     <!-- Accessibility -->
     <string name="accessibility_logo">App logo, tap 10 times for easter egg</string>
     <string name="accessibility_preview">Wallpaper preview image</string>
-    <string name="accessibility_home_btn">Toggle home screen wallpaper mode</string>
-    <string name="accessibility_lock_btn">Toggle lock screen wallpaper mode</string>
+    <string name="accessibility_home_btn">Home screen wallpaper</string>
+    <string name="accessibility_lock_btn">Lock screen wallpaper</string>
+    <string name="accessibility_wallpaper_off">Off</string>
+    <string name="accessibility_wallpaper_group_pink">Pink wallpaper group</string>
+    <string name="accessibility_wallpaper_group_blue">Blue wallpaper group</string>
+    <string name="accessibility_tag_chip">Tag: %1$s</string>
+    <string name="accessibility_remove_tag">Remove tag %1$s</string>
+    <string name="accessibility_auto_update">Automatic wallpaper updates</string>
+    <string name="accessibility_style">Wallpaper style preference</string>
     
     <!-- Content Descriptions -->
     <string name="cd_mascot">Mascot icon</string>

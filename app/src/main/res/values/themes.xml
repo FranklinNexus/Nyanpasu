@@ -2,8 +2,8 @@
     <!-- Kawaii Wallpaper Theme 🌸 -->
     <style name="Base.Theme.ACGWallpaper" parent="Theme.Material3.Light.NoActionBar">
         <!-- Primary Colors -->
-        <item name="colorPrimary">@color/soft_pink</item>
-        <item name="colorPrimaryVariant">@color/soft_pink_dark</item>
+        <item name="colorPrimary">@color/theme_primary</item>
+        <item name="colorPrimaryVariant">@color/theme_primary_dark</item>
         <item name="colorOnPrimary">@color/white</item>
         
         <!-- Secondary Colors -->

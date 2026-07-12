@@ -1,12 +1,17 @@
 package com.kuroshimira.nyanpasu
 
+import android.app.AlarmManager
 import android.content.Context
+import android.content.Intent
 import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.kuroshimira.nyanpasu.schedule.AutoWallpaperScheduler
+import com.kuroshimira.nyanpasu.schedule.BootReceiver
+import com.kuroshimira.nyanpasu.schedule.ScheduleResult
 import com.kuroshimira.nyanpasu.wallpaper.WallpaperPrefs
 import com.kuroshimira.nyanpasu.work.WallpaperWorker
 import com.kuroshimira.nyanpasu.work.WallpaperWorkNames
@@ -15,12 +20,14 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowAlarmManager
 
@@ -63,6 +70,7 @@ class AutoWallpaperSchedulerWorkManagerTest {
             after.periodicityInfo?.repeatIntervalMillis,
         )
         assertEquals(TimeUnit.HOURS.toMillis(6), after.initialDelayMillis)
+        assertEquals(NetworkType.NOT_REQUIRED, after.constraints.requiredNetworkType)
     }
 
     @Test
@@ -95,6 +103,57 @@ class AutoWallpaperSchedulerWorkManagerTest {
 
         assertTrue(dailyWork.initialDelayMillis >= TimeUnit.MINUTES.toMillis(1))
         assertTrue(dailyWork.initialDelayMillis <= TimeUnit.DAYS.toMillis(1))
+    }
+
+    @Test
+    fun exactPermissionRevokedOnResume_restoresDailyFallbackChain() {
+        enableAutoUpdate(scheduleIndex = 0)
+        assertEquals(ScheduleResult.DAILY_ALARM, AutoWallpaperScheduler.schedule(context))
+
+        ShadowAlarmManager.setCanScheduleExactAlarms(false)
+        val result = AutoWallpaperScheduler.reconcileOnResume(context)
+
+        assertEquals(ScheduleResult.DAILY_FALLBACK_CHAIN, result)
+        assertTrue(activeWork(AutoWallpaperScheduler.WORK_DAILY_CHAIN).initialDelayMillis > 0L)
+    }
+
+    @Test
+    fun dailyExactAlarm_allowsIdleWithoutPublishingSystemAlarmClock() {
+        enableAutoUpdate(scheduleIndex = 0)
+
+        assertEquals(ScheduleResult.DAILY_ALARM, AutoWallpaperScheduler.schedule(context))
+
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val scheduled = shadowOf(alarmManager).scheduledAlarms.single { it.isAllowWhileIdle }
+        assertNull(scheduled.alarmClockInfo)
+        assertNull(alarmManager.nextAlarmClock)
+    }
+
+    @Test
+    fun wallClockChange_replacesDailyFallbackTick() {
+        ShadowAlarmManager.setCanScheduleExactAlarms(false)
+        enableAutoUpdate(scheduleIndex = 0)
+        AutoWallpaperScheduler.schedule(context)
+        val before = activeWork(AutoWallpaperScheduler.WORK_DAILY_CHAIN)
+
+        BootReceiver().onReceive(context, Intent(Intent.ACTION_TIME_CHANGED))
+        val after = activeWork(AutoWallpaperScheduler.WORK_DAILY_CHAIN)
+
+        assertNotEquals(before.id, after.id)
+    }
+
+    @Test
+    fun timezoneChange_doesNotResetPeriodicAnchor() {
+        enableAutoUpdate(scheduleIndex = 1)
+        AutoWallpaperScheduler.schedule(context)
+        val before = activeWork(AutoWallpaperScheduler.WORK_PERIODIC)
+
+        BootReceiver().onReceive(context, Intent(Intent.ACTION_TIMEZONE_CHANGED))
+        val after = activeWork(AutoWallpaperScheduler.WORK_PERIODIC)
+
+        assertEquals(before.id, after.id)
+        assertEquals(before.generation, after.generation)
+        assertEquals(before.nextScheduleTimeMillis, after.nextScheduleTimeMillis)
     }
 
     @Test

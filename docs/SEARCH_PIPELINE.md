@@ -30,9 +30,11 @@ Danbooru -> Moe/Gelbooru ─────┘
 ```
 
 - primary 快速返回空时，不再固定等待 550 ms。
+- URL 白名单与 recent 去重在 winner 选择前执行；快速但不合格的结果不会取消仍在运行的有效来源。
 - 任一合格结果返回后取消 loser；父协程取消会继续向下传播。
 - Danbooru 不使用已失效的 `order:random`，匿名查询超过两个普通 Tag 时直接跳过该请求。
 - Gelbooru 多 Tag 使用空格表达交集，不把整个组合拼成一个下划线 Tag。
+- TBIB 的旧式 `directory + image` 响应只按固定 HTTPS 路径安全组装，不接受任意文件路径。
 
 ## 质量规则
 

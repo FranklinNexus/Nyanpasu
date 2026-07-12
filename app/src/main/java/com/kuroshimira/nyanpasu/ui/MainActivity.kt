@@ -12,8 +12,6 @@ import com.kuroshimira.nyanpasu.wallpaper.WallpaperWriteGuard
 import com.kuroshimira.nyanpasu.work.WallpaperWorkNames
 import android.app.WallpaperManager
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.view.KeyEvent
 import android.view.inputmethod.EditorInfo
 import android.widget.SeekBar
@@ -22,6 +20,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.work.Data
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.kuroshimira.nyanpasu.databinding.ActivityMainBinding
 
@@ -148,9 +147,8 @@ class MainActivity : AppCompatActivity() {
 
         bindControls(prefs)
         wallpaperUi.cleanExpiredHistory()
-        AppPermissions.requestStorageIfNeeded(this)
         if (binding.switchDaily.isChecked) {
-            AppPermissions.requestAutoUpdateIfNeeded(this)
+            AppPermissions.requestAutoUpdateIfNeeded(this, userInitiated = false)
         }
         wallpaperUi.showWelcomeDialogIfNeeded()
         WallpaperWorkNames.cancelLegacyApplyWorks(this)
@@ -161,10 +159,11 @@ class MainActivity : AppCompatActivity() {
         }
         reconcileDualWallpaperUi()
 
-        Handler(Looper.getMainLooper()).postDelayed({
+        lifecycleScope.launch {
+            delay(800)
             mascot.speak(getString(R.string.mascot_greeting))
             mascot.scheduleRandomSpeech()
-        }, 800)
+        }
     }
 
     private fun bindControls(prefs: android.content.SharedPreferences) {
@@ -313,7 +312,9 @@ class MainActivity : AppCompatActivity() {
         }
         binding.btnSave.setOnClickListener {
             wallpaperUi.bounceAnimate(it)
-            wallpaperUi.saveCurrentToGallery()
+            if (AppPermissions.requestStorageForSaveIfNeeded(this)) {
+                wallpaperUi.saveCurrentToGallery()
+            }
         }
     }
 
@@ -388,22 +389,30 @@ class MainActivity : AppCompatActivity() {
     private fun syncStoredWallpapersToSystem() {
         if (!WallpaperPrefs.needsSystemSync(this)) return
         if (systemSyncJob?.isActive == true) return
+        val targetHomeState = previewState.homeState
+        val targetLockState = previewState.lockState
         systemSyncJob =
             lifecycleScope.launch {
                 WallpaperWriteGuard.withWriteLock {
+                    if (WallpaperPrefs.readHomeLockState(WallpaperPrefs.prefs(this@MainActivity)) !=
+                        (targetHomeState to targetLockState)
+                    ) {
+                        return@withWriteLock
+                    }
                     val result =
                         WallpaperApplier.applyFromStoredFiles(
                             context = this@MainActivity,
-                            homeState = previewState.homeState,
-                            lockState = previewState.lockState,
+                            homeState = targetHomeState,
+                            lockState = targetLockState,
                         )
                     WallpaperPrefs.markSystemSyncedIfComplete(
                         this@MainActivity,
-                        previewState.homeState,
-                        previewState.lockState,
+                        targetHomeState,
+                        targetLockState,
                         result,
                     )
                 }
+                systemSyncJob = null
                 reconcileDualWallpaperUi()
             }
     }
@@ -447,12 +456,16 @@ class MainActivity : AppCompatActivity() {
         grantResults: IntArray,
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        AppPermissions.handleResult(this, requestCode, grantResults)
+        val result = AppPermissions.handleResult(this, requestCode, grantResults)
+        if (result == PermissionResult.STORAGE_GRANTED && this::wallpaperUi.isInitialized) {
+            wallpaperUi.saveCurrentToGallery()
+        }
     }
 
     override fun onResume() {
         super.onResume()
         if (this::binding.isInitialized && this::workBindings.isInitialized) {
+            AppPermissions.completePendingAutoUpdateSetupOnResume(this)
             if (this::scheduleUi.isInitialized && binding.switchDaily.isChecked) {
                 scheduleUi.reconcileOnResume()
             }

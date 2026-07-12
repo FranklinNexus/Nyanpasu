@@ -23,6 +23,12 @@ internal object LoliconSearchClient {
         val qualityScore: Int,
     )
 
+    internal sealed interface MirrorResult {
+        data class Hit(val url: String) : MirrorResult
+        data object NoMatch : MirrorResult
+        data object Failure : MirrorResult
+    }
+
     suspend fun fetchTagged(
         primaryTags: List<String>,
         softTags: Array<String>,
@@ -145,12 +151,24 @@ internal object LoliconSearchClient {
         intentBlobLower: String,
         dropMarkedR18: Boolean,
         route: NetworkRoute,
+    ): String =
+        fetchAcrossMirrors(NetworkEnvironment.loliconMirrorOrder(route)) { base ->
+            fetchJson(base + queryPath, intentBlobLower, dropMarkedR18, route).also { result ->
+                if (result is MirrorResult.Hit) {
+                    Log.d(TAG, "lolicon mirror: $base route=${NetworkEnvironment.logLabel(route)}")
+                }
+            }
+        }
+
+    internal suspend fun fetchAcrossMirrors(
+        bases: List<String>,
+        fetch: suspend (String) -> MirrorResult,
     ): String {
-        for (base in NetworkEnvironment.loliconMirrorOrder(route)) {
-            val hit = fetchJson(base + queryPath, intentBlobLower, dropMarkedR18, route)
-            if (hit.isNotEmpty()) {
-                Log.d(TAG, "lolicon mirror: $base route=${NetworkEnvironment.logLabel(route)}")
-                return hit
+        for (base in bases) {
+            when (val result = fetch(base)) {
+                is MirrorResult.Hit -> return result.url
+                MirrorResult.NoMatch -> return ""
+                MirrorResult.Failure -> Unit
             }
         }
         return ""
@@ -161,16 +179,19 @@ internal object LoliconSearchClient {
         intentBlobLower: String,
         dropMarkedR18: Boolean,
         route: NetworkRoute,
-    ): String {
+    ): MirrorResult {
         return try {
-            val response = AppHttpClient.getString(urlString) ?: return ""
-            val dataArray = JSONObject(response).optJSONArray("data") ?: return ""
+            val response = AppHttpClient.getString(urlString) ?: return MirrorResult.Failure
+            val dataArray = JSONObject(response).optJSONArray("data") ?: return MirrorResult.Failure
             pickRegularUrl(dataArray, intentBlobLower, dropMarkedR18, route)
+                .takeIf { it.isNotEmpty() }
+                ?.let { MirrorResult.Hit(it) }
+                ?: MirrorResult.NoMatch
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.e(TAG, "lolicon: ${e.message}")
-            ""
+            Log.e(TAG, "lolicon failed type=${e.javaClass.simpleName}")
+            MirrorResult.Failure
         }
     }
 

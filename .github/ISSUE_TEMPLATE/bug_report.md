@@ -12,7 +12,7 @@ assignees: ''
 ## 📱 Device Information
 - **Device Model**: (e.g., Pixel 7 Pro)
 - **Android Version**: (e.g., Android 14)
-- **App Version**: (e.g., 1.0.0)
+- **App Version**: (e.g., 1.2.4)
 
 ## 🔄 Steps to Reproduce
 1. Go to '...'

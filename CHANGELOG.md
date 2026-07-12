@@ -9,6 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.4] - 2026-07-12
+
+### Changed
+- Required Tag 继续保持硬约束；Preferred Tag 仍可有限回退，但所有来源必须先通过 URL 白名单与 recent 去重才有资格赢得竞速。
+- 图片下载关闭跨域自动跳转，改为逐跳校验 HTTPS 与域名白名单；下载 Bitmap 不再保留额外内存副本。
+- 发布流程固定第三方 Actions、校验 Gradle Wrapper、限制 tag 必须位于 `main`，并在上传前验证 APK 版本和官方签名证书。
+
+### Fixed
+- 修复快速但无效/重复的 API 结果取消较慢有效来源，以及独立锁屏先普通搜索再去重导致 30 秒预算几乎耗尽的问题。
+- 修复 TBIB 缺少 `file_url` 时始终无结果、失效 Lolicon 镜像造成额外等待、Xbooru 域名错误及 Pure 模式分级过滤过宽。
+- 修复任务执行中修改 Tag、R18、Style 或 Home/Lock 后，旧 urgent/complement 仍可能应用旧配置；双图部分失败不再把旧 Lock 文件误当作新配对。
+- 修复撤销精确闹钟权限后 Daily fallback 不恢复、周期任务因联网约束无法离线消费 prepared 壁纸，以及时区/系统时间变化后 Daily 7:00 不重排。
+- 修复 Android 7–9 保存相册失败、Android 10+ MediaStore 失败残留空记录，以及启动时提前请求旧版存储权限。
+- 修复 Refresh/设置区在小屏、横屏或大字体下不可操作的问题，并补齐按钮按压反馈、状态说明和主要控件无障碍语义。
+- 请求失败日志不再包含完整 URL、Tag 或 query；图片重定向不会把授权头带到其他 host。
+
 ## [1.2.3] - 2026-07-11
 
 ### Added
@@ -90,6 +106,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 | Version | Release Date | Key Features |
 |---------|-------------|--------------|
+| 1.2.4   | 2026-07-12  | 搜索竞速、TBIB、任务快照、相册权限、调度与发布安全修复 |
 | 1.2.3   | 2026-07-11  | Prepared queue、Tag 语义、动态路由、周期任务与 Lock-only 修复 |
 | 1.2.2   | 2026-06-13  | 网络兜底与独立锁屏去重 |
 | 1.2.1   | 2026-06-13  | 启动稳定性与周期任务修复 |

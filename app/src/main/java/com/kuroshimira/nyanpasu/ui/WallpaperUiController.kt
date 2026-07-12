@@ -2,8 +2,12 @@ package com.kuroshimira.nyanpasu.ui
 
 import android.content.ContentValues
 import android.annotation.SuppressLint
+import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.media.MediaScannerConnection
+import android.net.Uri
+import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.view.MotionEvent
@@ -12,6 +16,7 @@ import android.view.animation.OvershootInterpolator
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
 import com.google.android.material.button.MaterialButton
 import com.kuroshimira.nyanpasu.R
 import com.kuroshimira.nyanpasu.databinding.ActivityMainBinding
@@ -22,7 +27,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.IOException
 
 /** 主屏/锁屏切换 UI、撤销、保存相册、首次引导。 */
 class WallpaperUiController(
@@ -78,16 +86,27 @@ class WallpaperUiController(
         val pink = ColorStateList.valueOf(activity.getColor(R.color.brand_pink))
         val blue = ColorStateList.valueOf(activity.getColor(R.color.brand_blue))
         val gray = ColorStateList.valueOf(Color.parseColor("#E0E0E0"))
+        val inactiveText = activity.getColor(R.color.inactive_control_text)
         when (previewState.homeState) {
-            1 -> setupButton(binding.btnToggleHome, pink, R.drawable.ic_check_bold, Color.WHITE)
-            2 -> setupButton(binding.btnToggleHome, blue, R.drawable.ic_check_bold, Color.WHITE)
-            else -> setupButton(binding.btnToggleHome, gray, android.R.drawable.checkbox_off_background, Color.GRAY)
+            1 -> setupButton(binding.btnToggleHome, pink, R.drawable.ic_check_bold, activity.getColor(R.color.button_on_text))
+            2 -> setupButton(binding.btnToggleHome, blue, R.drawable.ic_check_bold, activity.getColor(R.color.button_on_text))
+            else -> setupButton(binding.btnToggleHome, gray, android.R.drawable.checkbox_off_background, inactiveText)
         }
         when (previewState.lockState) {
-            1 -> setupButton(binding.btnToggleLock, pink, R.drawable.ic_check_bold, Color.WHITE)
-            2 -> setupButton(binding.btnToggleLock, blue, R.drawable.ic_check_bold, Color.WHITE)
-            else -> setupButton(binding.btnToggleLock, gray, android.R.drawable.checkbox_off_background, Color.GRAY)
+            1 -> setupButton(binding.btnToggleLock, pink, R.drawable.ic_check_bold, activity.getColor(R.color.button_on_text))
+            2 -> setupButton(binding.btnToggleLock, blue, R.drawable.ic_check_bold, activity.getColor(R.color.button_on_text))
+            else -> setupButton(binding.btnToggleLock, gray, android.R.drawable.checkbox_off_background, inactiveText)
         }
+        updateTargetButtonAccessibility(
+            binding.btnToggleHome,
+            R.string.accessibility_home_btn,
+            previewState.homeState,
+        )
+        updateTargetButtonAccessibility(
+            binding.btnToggleLock,
+            R.string.accessibility_lock_btn,
+            previewState.lockState,
+        )
         preview().loadPreview()
     }
 
@@ -131,40 +150,12 @@ class WallpaperUiController(
         scope.launch {
             val result =
                 withContext(Dispatchers.IO) {
-                    try {
-                        val values =
-                            ContentValues().apply {
-                                put(
-                                    MediaStore.Images.Media.DISPLAY_NAME,
-                                    "Nyanpasu_${System.currentTimeMillis()}.png",
-                                )
-                                put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-                                put(
-                                    MediaStore.Images.Media.RELATIVE_PATH,
-                                    Environment.DIRECTORY_PICTURES + "/Nyanpasu",
-                                )
-                            }
-                        val uri =
-                            activity.contentResolver.insert(
-                                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                                values,
-                            )
-                        if (uri == null) {
-                            SaveResult.PermissionDenied
-                        } else {
-                            activity.contentResolver.openOutputStream(uri).use { out ->
-                                FileInputStream(file).copyTo(out!!)
-                            }
-                            SaveResult.Ok
-                        }
-                    } catch (_: Exception) {
-                        SaveResult.Failed
-                    }
+                    WallpaperGallerySaver.save(activity, file)
                 }
             when (result) {
-                SaveResult.Ok -> toast(R.string.wallpaper_saved, Toast.LENGTH_SHORT)
-                SaveResult.PermissionDenied -> toast(R.string.toast_save_permission, Toast.LENGTH_LONG)
-                SaveResult.Failed -> toast(R.string.toast_save_failed, Toast.LENGTH_LONG)
+                GallerySaveResult.Ok -> toast(R.string.wallpaper_saved, Toast.LENGTH_SHORT)
+                GallerySaveResult.PermissionDenied -> toast(R.string.toast_save_permission, Toast.LENGTH_LONG)
+                GallerySaveResult.Failed -> toast(R.string.toast_save_failed, Toast.LENGTH_LONG)
             }
         }
     }
@@ -190,8 +181,6 @@ class WallpaperUiController(
         }
     }
 
-    private enum class SaveResult { Ok, PermissionDenied, Failed }
-
     private fun setupButton(button: MaterialButton, tint: ColorStateList, icon: Int, textColor: Int) {
         button.backgroundTintList = tint
         button.setTextColor(textColor)
@@ -199,7 +188,131 @@ class WallpaperUiController(
         button.setIconResource(icon)
     }
 
+    private fun updateTargetButtonAccessibility(
+        button: MaterialButton,
+        labelRes: Int,
+        state: Int,
+    ) {
+        button.contentDescription = activity.getString(labelRes)
+        ViewCompat.setStateDescription(
+            button,
+            activity.getString(wallpaperTargetStateDescriptionRes(state)),
+        )
+    }
+
     private fun toast(resId: Int, duration: Int) {
         Toast.makeText(activity, activity.getString(resId), duration).show()
+    }
+}
+
+internal fun wallpaperTargetStateDescriptionRes(state: Int): Int =
+    when (state) {
+        1 -> R.string.accessibility_wallpaper_group_pink
+        2 -> R.string.accessibility_wallpaper_group_blue
+        else -> R.string.accessibility_wallpaper_off
+    }
+
+internal enum class GallerySaveResult { Ok, PermissionDenied, Failed }
+
+/** API 29+ 使用 pending MediaStore 行；旧系统在公开 Pictures 目录写入后触发媒体扫描。 */
+internal object WallpaperGallerySaver {
+    fun save(context: Context, source: File): GallerySaveResult {
+        val displayName = "Nyanpasu_${System.currentTimeMillis()}.png"
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val resolver = context.contentResolver
+            saveScoped(
+                source = source,
+                displayName = displayName,
+                insert = { values ->
+                    resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                },
+                openOutput = { uri -> resolver.openOutputStream(uri) },
+                finalize = { uri, values -> resolver.update(uri, values, null, null) },
+                delete = { uri -> resolver.delete(uri, null, null) },
+            )
+        } else {
+            saveLegacy(context, source, displayName)
+        }
+    }
+
+    internal fun scopedInsertValues(displayName: String): ContentValues =
+        ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, displayName)
+            put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+            put(
+                MediaStore.Images.Media.RELATIVE_PATH,
+                "${Environment.DIRECTORY_PICTURES}/Nyanpasu",
+            )
+            put(MediaStore.Images.Media.IS_PENDING, 1)
+        }
+
+    internal fun saveScoped(
+        source: File,
+        displayName: String,
+        insert: (ContentValues) -> Uri?,
+        openOutput: (Uri) -> java.io.OutputStream?,
+        finalize: (Uri, ContentValues) -> Int,
+        delete: (Uri) -> Int,
+    ): GallerySaveResult {
+        var insertedUri: Uri? = null
+        return try {
+            val uri = insert(scopedInsertValues(displayName)) ?: return GallerySaveResult.Failed
+            insertedUri = uri
+            FileInputStream(source).use { input ->
+                val output = openOutput(uri) ?: throw IOException("MediaStore output stream is unavailable")
+                output.use { input.copyTo(it) }
+            }
+            val finalized =
+                finalize(
+                    uri,
+                    ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) },
+                )
+            if (finalized <= 0) throw IOException("MediaStore row could not be finalized")
+            GallerySaveResult.Ok
+        } catch (_: SecurityException) {
+            insertedUri?.let { uri -> runCatching { delete(uri) } }
+            GallerySaveResult.PermissionDenied
+        } catch (_: Exception) {
+            insertedUri?.let { uri -> runCatching { delete(uri) } }
+            GallerySaveResult.Failed
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun saveLegacy(context: Context, source: File, displayName: String): GallerySaveResult =
+        try {
+            val directory =
+                File(
+                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
+                    "Nyanpasu",
+                )
+            val saved = copyLegacyWallpaper(source, directory, displayName)
+            MediaScannerConnection.scanFile(
+                context.applicationContext,
+                arrayOf(saved.absolutePath),
+                arrayOf("image/png"),
+                null,
+            )
+            GallerySaveResult.Ok
+        } catch (_: SecurityException) {
+            GallerySaveResult.PermissionDenied
+        } catch (_: Exception) {
+            GallerySaveResult.Failed
+        }
+
+    internal fun copyLegacyWallpaper(source: File, directory: File, displayName: String): File {
+        if (!directory.exists() && !directory.mkdirs()) {
+            throw IOException("Could not create gallery directory")
+        }
+        val destination = File(directory, displayName)
+        try {
+            FileInputStream(source).use { input ->
+                FileOutputStream(destination).use { output -> input.copyTo(output) }
+            }
+            return destination
+        } catch (error: Exception) {
+            destination.delete()
+            throw error
+        }
     }
 }

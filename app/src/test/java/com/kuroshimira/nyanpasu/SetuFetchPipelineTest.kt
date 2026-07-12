@@ -63,4 +63,45 @@ class SetuFetchPipelineTest {
 
         assertEquals("secondary", result)
     }
+
+    @Test
+    fun rejectedFastSecondary_doesNotCancelSlowAcceptedPrimary() = runBlocking {
+        val primaryCompleted = AtomicBoolean(false)
+
+        val result =
+            SetuFetchPipeline.hedgedFetch(
+                hedgeDelayMs = 10L,
+                acceptCandidate = { it == "https://allowed.example/fresh.jpg" },
+                primaryCall = {
+                    delay(80L)
+                    primaryCompleted.set(true)
+                    "https://allowed.example/fresh.jpg"
+                },
+                secondaryCall = {
+                    delay(5L)
+                    "https://blocked.example/image.jpg"
+                },
+            )
+
+        assertEquals("https://allowed.example/fresh.jpg", result)
+        assertTrue(primaryCompleted.get())
+    }
+
+    @Test
+    fun rejectedFastPrimary_startsSecondaryWithoutHedgeDelay() = runBlocking {
+        var result = ""
+        val elapsed =
+            measureTimeMillis {
+                result =
+                    SetuFetchPipeline.hedgedFetch(
+                        hedgeDelayMs = 2_000L,
+                        acceptCandidate = { it != "https://allowed.example/recent.jpg" },
+                        primaryCall = { "https://allowed.example/recent.jpg" },
+                        secondaryCall = { "https://allowed.example/fresh.jpg" },
+                    )
+            }
+
+        assertEquals("https://allowed.example/fresh.jpg", result)
+        assertTrue("rejected primary waited ${elapsed}ms", elapsed < 500L)
+    }
 }
