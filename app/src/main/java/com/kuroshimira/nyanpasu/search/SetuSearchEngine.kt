@@ -48,17 +48,27 @@ internal object SetuSearchEngine {
         avoidUrl: String,
     ): String {
         val route = NetworkEnvironment.classify(androidCtx)
-        val patched = searchCtx.copy(recentUrls = searchCtx.recentUrls + avoidUrl)
-        repeat(8) { attempt ->
-            coroutineContext.ensureActive()
-            val url = searchWithRoute(patched, primaryR18, route)
-            if (url.isNotEmpty() && !WallpaperImageIdentity.isSameImage(url, avoidUrl)) return url
-            if (attempt < 7) delay(280)
+        return searchDistinctOnce(searchCtx, avoidUrl) { patched ->
+            searchWithRoute(patched, primaryR18, route, freshOnly = true)
         }
-        return ""
     }
 
-    private suspend fun searchWithRoute(searchCtx: Context, primaryR18: Int, route: NetworkRoute): String {
+    internal suspend fun searchDistinctOnce(
+        searchCtx: Context,
+        avoidUrl: String,
+        search: suspend (Context) -> String,
+    ): String {
+        val patched = searchCtx.copy(recentUrls = searchCtx.recentUrls + avoidUrl)
+        val url = search(patched)
+        return url.takeIf { it.isNotEmpty() && !WallpaperImageIdentity.isSameImage(it, avoidUrl) }.orEmpty()
+    }
+
+    private suspend fun searchWithRoute(
+        searchCtx: Context,
+        primaryR18: Int,
+        route: NetworkRoute,
+        freshOnly: Boolean = false,
+    ): String {
         val budget = SearchTierBudget(SearchTierBudget.TOTAL_MS)
         if (searchCtx.strictTags.isEmpty()) {
             if (searchCtx.softTags.isNotEmpty()) {
@@ -85,18 +95,20 @@ internal object SetuSearchEngine {
                         route,
                     )
                 }?.let { return it }
-                budget.run(SearchTierBudget.PREFERRED_ANY_MS) {
-                    firstNonEmpty(
-                        preferredCtx,
-                        primaryR18,
-                        preferredVariants,
-                        noStyleProfile,
-                        searchCtx.recentUrls,
-                        preferFresh = false,
-                        attemptsPerCell = 1,
-                        route,
-                    )
-                }?.let { return it }
+                if (!freshOnly) {
+                    budget.run(SearchTierBudget.PREFERRED_ANY_MS) {
+                        firstNonEmpty(
+                            preferredCtx,
+                            primaryR18,
+                            preferredVariants,
+                            noStyleProfile,
+                            searchCtx.recentUrls,
+                            preferFresh = false,
+                            attemptsPerCell = 1,
+                            route,
+                        )
+                    }?.let { return it }
+                }
             }
             return budget.run(SearchTierBudget.TOTAL_MS) {
                 fallbackUntagged(searchCtx, primaryR18, searchCtx.recentUrls, route)
@@ -117,9 +129,11 @@ internal object SetuSearchEngine {
             }?.let { return it }
         }
 
-        budget.run(SearchTierBudget.TIER1B_MS) {
-            firstNonEmpty(searchCtx, primaryR18, variants, profileLadder, recent, preferFresh = false, attemptsPerCell = 1, route)
-        }?.let { return it }
+        if (!freshOnly) {
+            budget.run(SearchTierBudget.TIER1B_MS) {
+                firstNonEmpty(searchCtx, primaryR18, variants, profileLadder, recent, preferFresh = false, attemptsPerCell = 1, route)
+            }?.let { return it }
+        }
 
         for (r18 in SearchR18Policy.tierEscalations(primaryR18)) {
             if (!budget.hasTime()) break
@@ -127,9 +141,11 @@ internal object SetuSearchEngine {
             budget.run(SearchTierBudget.TIER2_MS / 2) {
                 firstNonEmpty(searchCtx, r18, variants, profileLadder, recent, preferFresh = true, attemptsPerCell = 1, route)
             }?.let { return it }
-            budget.run(SearchTierBudget.TIER2_MS / 2) {
-                firstNonEmpty(searchCtx, r18, variants, profileLadder, recent, preferFresh = false, attemptsPerCell = 1, route)
-            }?.let { return it }
+            if (!freshOnly) {
+                budget.run(SearchTierBudget.TIER2_MS / 2) {
+                    firstNonEmpty(searchCtx, r18, variants, profileLadder, recent, preferFresh = false, attemptsPerCell = 1, route)
+                }?.let { return it }
+            }
         }
 
         // Required tags are an explicit user constraint. A timeout/no-match must not silently
@@ -164,6 +180,7 @@ internal object SetuSearchEngine {
         attemptsPerCell: Int,
         route: NetworkRoute,
     ): String? {
+        val candidateAccepted: (String) -> Boolean = { accept(it, recentUrls, preferFresh) }
         for (variant in variants) {
             coroutineContext.ensureActive()
             for (profile in profiles) {
@@ -178,9 +195,10 @@ internal object SetuSearchEngine {
                             profile.sliderRelaxed,
                             ctx.strictTags,
                             route,
+                            acceptCandidate = candidateAccepted,
                         )
-                    if (accept(url, recentUrls, preferFresh)) {
-                        Log.d(TAG, "hit r18=$r18 variant=$variant profile=$profile")
+                    if (url.isNotEmpty()) {
+                        Log.d(TAG, "hit r18=$r18 profile=$profile")
                         return url
                     }
                     delay(24)
@@ -198,6 +216,7 @@ internal object SetuSearchEngine {
         recentUrls: Set<String>,
         route: NetworkRoute,
     ): String? {
+        val candidateAccepted: (String) -> Boolean = { accept(it, recentUrls, preferFresh = true) }
         for (variant in variants) {
             coroutineContext.ensureActive()
             for (profile in profiles) {
@@ -213,9 +232,10 @@ internal object SetuSearchEngine {
                             intentSourceTags = ctx.strictTags,
                             attachSoftTag = true,
                             route = route,
+                            acceptCandidate = candidateAccepted,
                         )
-                    if (accept(url, recentUrls, preferFresh = true)) {
-                        Log.d(TAG, "hit strict+soft soft=$soft variant=$variant")
+                    if (url.isNotEmpty()) {
+                        Log.d(TAG, "hit strict+soft")
                         return url
                     }
                     delay(18)
@@ -231,6 +251,8 @@ internal object SetuSearchEngine {
         recentUrls: Set<String>,
         route: NetworkRoute,
     ): String? {
+        val freshCandidateAccepted: (String) -> Boolean = { accept(it, recentUrls, preferFresh = true) }
+        val anyCandidateAccepted: (String) -> Boolean = { accept(it, recentUrls, preferFresh = false) }
         for (r18 in SearchR18Policy.fallbackLoliconChain(primaryR18)) {
             coroutineContext.ensureActive()
             for (relaxed in listOf(false, true)) {
@@ -245,8 +267,9 @@ internal object SetuSearchEngine {
                             sliderRelaxed = relaxed,
                             ctx.strictTags,
                             route,
+                            acceptCandidate = freshCandidateAccepted,
                         )
-                    if (accept(url, recentUrls, preferFresh = true)) return url
+                    if (url.isNotEmpty()) return url
                     delay(18)
                 }
             }
@@ -261,8 +284,9 @@ internal object SetuSearchEngine {
                         sliderRelaxed = relaxed,
                         ctx.strictTags,
                         route,
+                        acceptCandidate = anyCandidateAccepted,
                     )
-                if (accept(url, recentUrls, preferFresh = false)) return url
+                if (url.isNotEmpty()) return url
                 delay(18)
             }
         }
@@ -275,6 +299,7 @@ internal object SetuSearchEngine {
         recentUrls: Set<String>,
         route: NetworkRoute,
     ): String {
+        val freshCandidateAccepted: (String) -> Boolean = { accept(it, recentUrls, preferFresh = true) }
         for (r18 in SearchR18Policy.fallbackLoliconChain(primaryR18)) {
             coroutineContext.ensureActive()
             for (relaxed in listOf(false, true)) {
@@ -289,8 +314,9 @@ internal object SetuSearchEngine {
                             sliderRelaxed = relaxed,
                             ctx.strictTags,
                             route,
+                            acceptCandidate = freshCandidateAccepted,
                         )
-                    if (accept(url, recentUrls, preferFresh = true)) return url
+                    if (url.isNotEmpty()) return url
                     delay(18)
                 }
             }
@@ -304,11 +330,12 @@ internal object SetuSearchEngine {
                     sliderRelaxed = false,
                     ctx.strictTags,
                     route,
+                    acceptCandidate = freshCandidateAccepted,
                 )
-            if (accept(bare, recentUrls, preferFresh = true)) return bare
+            if (bare.isNotEmpty()) return bare
             repeat(2) {
-                val url = SetuFetchPipeline.fetchBare(r18, route)
-                if (accept(url, recentUrls, preferFresh = true)) return url
+                val url = SetuFetchPipeline.fetchBare(r18, route, freshCandidateAccepted)
+                if (url.isNotEmpty()) return url
             }
         }
         return ""

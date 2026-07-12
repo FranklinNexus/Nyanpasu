@@ -63,7 +63,7 @@ object PixivIllustResolver {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.w(TAG, "ajax illust $pixivId: ${e.message}")
+            Log.w(TAG, "ajax illust failed type=${e.javaClass.simpleName}")
             null
         }
     }

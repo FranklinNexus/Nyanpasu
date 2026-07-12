@@ -34,4 +34,14 @@ class NetworkEnvironmentTest {
     fun normal_doesNotPreferPixivMirror() {
         assertEquals(false, NetworkEnvironment.preferPixivMirrorFirst(NetworkRoute.NORMAL))
     }
+
+    @Test
+    fun loliconRoutes_doNotContainRetiredYetalMirror() {
+        NetworkRoute.entries.forEach { route ->
+            assertEquals(
+                listOf("https://api.lolicon.app/setu/v2"),
+                NetworkEnvironment.loliconMirrorOrder(route),
+            )
+        }
+    }
 }

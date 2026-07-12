@@ -13,6 +13,7 @@ import com.kuroshimira.nyanpasu.databinding.ActivityMainBinding
 import com.kuroshimira.nyanpasu.wallpaper.WallpaperApplier
 import com.kuroshimira.nyanpasu.wallpaper.WallpaperApplyResult
 import com.kuroshimira.nyanpasu.wallpaper.WallpaperFiles
+import com.kuroshimira.nyanpasu.wallpaper.WallpaperPrefs
 import com.kuroshimira.nyanpasu.wallpaper.WallpaperTargetMode
 import com.kuroshimira.nyanpasu.wallpaper.WallpaperWriteGuard
 import com.kuroshimira.nyanpasu.work.PrefetchCoordinator
@@ -120,9 +121,10 @@ class PreviewController(
     }
 
     fun applyCurrentVisibleToTarget(flag: Int): Boolean {
+        val targetSnapshot = TargetSnapshot(state.homeState, state.lockState)
         val photoView = binding.ivPreview
         val previewBitmap = (photoView.drawable as? BitmapDrawable)?.bitmap ?: return false
-        val sourceFile = wallpaperFileForFlag(flag)
+        val sourceFile = wallpaperFileForFlag(flag, targetSnapshot)
         if (!sourceFile.exists()) {
             return false
         }
@@ -131,12 +133,13 @@ class PreviewController(
         val cropRect = PreviewHelpers.visibleCropRect(photoView, refW, refH)
         if (cropRect == null) {
             scope.launch {
-                WallpaperWriteGuard.withWriteLock { applyFromFileLocked(flag) }
+                WallpaperWriteGuard.withWriteLock { applyFromFileLocked(flag, targetSnapshot) }
             }
             return true
         }
         scope.launch {
             WallpaperWriteGuard.withWriteLock {
+                if (!isTargetSnapshotCurrent(targetSnapshot)) return@withWriteLock
                 try {
                     var sourceBitmap: Bitmap? = null
                     val croppedBitmap = withContext(Dispatchers.IO) {
@@ -145,7 +148,7 @@ class PreviewController(
                     }
                     sourceBitmap?.takeIf { !it.isRecycled }?.recycle()
                     if (croppedBitmap == null) {
-                        applyFromFileLocked(flag)
+                        applyFromFileLocked(flag, targetSnapshot)
                         return@withWriteLock
                     }
                     val displayMetrics = activity.resources.displayMetrics
@@ -160,14 +163,15 @@ class PreviewController(
                         }
                     }
                     try {
-                        val result = applyBitmapForToggle(finalBitmap, flag)
-                        showToggleResult(flag, result)
+                        if (!isTargetSnapshotCurrent(targetSnapshot)) return@withWriteLock
+                        val result = applyBitmapForToggle(finalBitmap, flag, targetSnapshot)
+                        showToggleResult(flag, result, targetSnapshot)
                     } finally {
                         if (!finalBitmap.isRecycled) finalBitmap.recycle()
                     }
                 } catch (e: Exception) {
-                    e.printStackTrace()
-                    applyFromFileLocked(flag)
+                    Log.e("PreviewController", "Visible crop apply failed; using stored file", e)
+                    applyFromFileLocked(flag, targetSnapshot)
                 }
             }
         }
@@ -198,25 +202,33 @@ class PreviewController(
         }
     }
 
-    private fun wallpaperFileForFlag(flag: Int): File {
+    private fun wallpaperFileForFlag(flag: Int, targetSnapshot: TargetSnapshot): File {
         val homeFile = WallpaperFiles.homeFile(activity)
         val lockFile = WallpaperFiles.lockFile(activity)
         return if (flag == WallpaperManager.FLAG_SYSTEM) {
             homeFile
         } else if (lockFile.exists() && lockFile.length() > 0L) {
             lockFile
-        } else if (!WallpaperTargetMode.isDualMode(state.homeState, state.lockState) && homeFile.exists()) {
+        } else if (!WallpaperTargetMode.isDualMode(
+                targetSnapshot.homeState,
+                targetSnapshot.lockState,
+            ) && homeFile.exists()
+        ) {
             homeFile
         } else {
             lockFile
         }
     }
 
-    private suspend fun applyFromFileLocked(flag: Int) {
+    private suspend fun applyFromFileLocked(flag: Int, targetSnapshot: TargetSnapshot) {
+        if (!isTargetSnapshotCurrent(targetSnapshot)) return
         val homeFile = WallpaperFiles.homeFile(activity)
         val lockFile = WallpaperFiles.lockFile(activity)
         val sourceFile = if (flag == WallpaperManager.FLAG_SYSTEM) homeFile else lockFile
-        val dual = WallpaperTargetMode.isDualMode(state.homeState, state.lockState)
+        val dual = WallpaperTargetMode.isDualMode(
+            targetSnapshot.homeState,
+            targetSnapshot.lockState,
+        )
         val finalFile =
             when {
                 sourceFile.exists() -> sourceFile
@@ -227,21 +239,29 @@ class PreviewController(
         var bitmap: Bitmap? = null
         try {
             bitmap = withContext(Dispatchers.IO) { PreviewHelpers.decode(finalFile) } ?: return
-            val result = applyBitmapForToggle(bitmap, flag)
-            showToggleResult(flag, result)
+            if (!isTargetSnapshotCurrent(targetSnapshot)) return
+            val result = applyBitmapForToggle(bitmap, flag, targetSnapshot)
+            showToggleResult(flag, result, targetSnapshot)
         } catch (e: Exception) {
-            e.printStackTrace()
+            Log.e("PreviewController", "Stored wallpaper apply failed", e)
         } finally {
             bitmap?.takeIf { !it.isRecycled }?.recycle()
         }
     }
 
     /** 与 Worker 一致：sync 模式双写锁屏，避免只写单 flag 导致 OEM 锁屏重置。 */
-    private suspend fun applyBitmapForToggle(bitmap: Bitmap, flag: Int): WallpaperApplyResult {
+    private suspend fun applyBitmapForToggle(
+        bitmap: Bitmap,
+        flag: Int,
+        targetSnapshot: TargetSnapshot,
+    ): WallpaperApplyResult {
         if (activity.isFinishing) {
             return WallpaperApplyResult(homeOk = false, lockOk = false)
         }
-        val dual = WallpaperTargetMode.isDualMode(state.homeState, state.lockState)
+        val dual = WallpaperTargetMode.isDualMode(
+            targetSnapshot.homeState,
+            targetSnapshot.lockState,
+        )
         val lockBitmap =
             if (dual && flag == WallpaperManager.FLAG_LOCK) {
                 bitmap
@@ -251,14 +271,26 @@ class PreviewController(
         return WallpaperApplier.applyForStates(
             context = activity,
             homeBitmap = bitmap,
-            homeState = state.homeState,
-            lockState = state.lockState,
+            homeState = targetSnapshot.homeState,
+            lockState = targetSnapshot.lockState,
             lockBitmap = lockBitmap,
         )
     }
 
-    private suspend fun showToggleResult(flag: Int, result: WallpaperApplyResult) {
+    private suspend fun showToggleResult(
+        flag: Int,
+        result: WallpaperApplyResult,
+        targetSnapshot: TargetSnapshot,
+    ) {
         withContext(Dispatchers.Main) {
+            if (isTargetSnapshotCurrent(targetSnapshot)) {
+                WallpaperPrefs.markSystemSyncedIfComplete(
+                    activity,
+                    targetSnapshot.homeState,
+                    targetSnapshot.lockState,
+                    result,
+                )
+            }
             if (activity.isFinishing) return@withContext
             val target =
                 if (flag == WallpaperManager.FLAG_SYSTEM) {
@@ -267,7 +299,11 @@ class PreviewController(
                     activity.getString(R.string.target_lock)
                 }
             val ok =
-                if (WallpaperApplier.isSyncMode(state.homeState, state.lockState)) {
+                if (WallpaperApplier.isSyncMode(
+                        targetSnapshot.homeState,
+                        targetSnapshot.lockState,
+                    )
+                ) {
                     result.fullySucceeded
                 } else if (flag == WallpaperManager.FLAG_SYSTEM) {
                     result.homeOk
@@ -289,6 +325,19 @@ class PreviewController(
             }
         }
     }
+
+    private fun isTargetSnapshotCurrent(snapshot: TargetSnapshot): Boolean {
+        if (state.homeState != snapshot.homeState || state.lockState != snapshot.lockState) {
+            return false
+        }
+        return WallpaperPrefs.readHomeLockState(WallpaperPrefs.prefs(activity)) ==
+            (snapshot.homeState to snapshot.lockState)
+    }
+
+    private data class TargetSnapshot(
+        val homeState: Int,
+        val lockState: Int,
+    )
 
     private fun setPreviewBitmap(bitmap: Bitmap) {
         val old = (binding.ivPreview.drawable as? BitmapDrawable)?.bitmap

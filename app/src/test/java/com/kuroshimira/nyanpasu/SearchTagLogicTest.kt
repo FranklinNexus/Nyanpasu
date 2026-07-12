@@ -62,4 +62,22 @@ class SearchTagLogicTest {
         )
         assertEquals(null, DanbooruSearchClient.buildTagQuery(listOf("one", "two", "three")))
     }
+
+    @Test
+    fun furryExpansion_neverSubstitutesBroadAnimalEarsTag() {
+        val variants = TagExpander.expand(arrayOf("furry"))
+
+        assertTrue(variants.isNotEmpty())
+        assertTrue(variants.flatten().none { "animal_ears" in it })
+        assertTrue(variants.flatten().all { "furry" in it || "kemono" in it })
+    }
+
+    @Test
+    fun franchiseQualifiedCharacterTag_isNotRemovedByAliasSubstring() {
+        val exactTag = "keqing_(genshin_impact)"
+        val variants = TagExpander.expand(arrayOf(exactTag))
+
+        assertTrue(variants.isNotEmpty())
+        assertTrue(variants.all { exactTag in it })
+    }
 }

@@ -13,10 +13,15 @@ jobs:
     
     steps:
     - name: 📥 Checkout code
-      uses: actions/checkout@v4
+      uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      with:
+        persist-credentials: false
+
+    - name: Validate Gradle wrapper
+      uses: gradle/actions/wrapper-validation@3f131e8634966bd73d06cc69884922b02e6faf92 # v6.2.0
       
     - name: ☕ Set up JDK 17
-      uses: actions/setup-java@v4
+      uses: actions/setup-java@0f481fcb613427c0f801b606911222b5b6f3083a # v5.5.0
       with:
         java-version: '17'
         distribution: 'temurin'
@@ -35,7 +40,7 @@ jobs:
       run: ./gradlew assembleDebug
       
     - name: 📤 Upload APK Artifact
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
       with:
         name: nyanpasu-debug-apk
         path: .out/app/outputs/apk/debug/*.apk
@@ -43,7 +48,7 @@ jobs:
         
     - name: 📊 Upload Lint Report
       if: always()
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
       with:
         name: lint-report
         path: .out/app/reports/lint-results-debug.html

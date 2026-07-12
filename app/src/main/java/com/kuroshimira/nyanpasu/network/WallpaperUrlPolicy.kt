@@ -19,7 +19,6 @@ object WallpaperUrlPolicy {
             "yuki.sh",
             "pixivel.moe",
             "lolicon.app",
-            "yetal.ml",
             "teimg.com",
             "konachan.net",
             "konachan.com",
@@ -28,7 +27,7 @@ object WallpaperUrlPolicy {
             "safebooru.org",
             "tbib.org",
             "gelbooru.com",
-            "xbooru.org",
+            "xbooru.com",
             // Booru / 镜像常见外链 CDN
             "catbox.moe",
             "imgur.com",

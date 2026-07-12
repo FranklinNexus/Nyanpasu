@@ -34,4 +34,14 @@ object WallpaperPipeline {
             !(dual && lockSearchFailed && lockRequired) &&
             !(dual && lockDownloadFailed)
     }
+
+    /** A new Home paired with an old Lock must never look like a complete dual set. */
+    fun shouldInvalidateStoredLock(
+        homeState: Int,
+        lockState: Int,
+        applyResult: WallpaperApplyResult,
+    ): Boolean =
+        WallpaperTargetMode.isDualMode(homeState, lockState) &&
+            applyResult.homeOk &&
+            !applyResult.lockOk
 }

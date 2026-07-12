@@ -37,6 +37,9 @@ class WallpaperWorkObserver(
     var lastPeriodicInfos: List<WorkInfo> = emptyList()
         private set
 
+    private var lastAlarmAutoApplyInfos: List<WorkInfo> = emptyList()
+    private var lastDailyChainInfos: List<WorkInfo> = emptyList()
+
     var lastAutoApplyInfos: List<WorkInfo> = emptyList()
         private set
 
@@ -46,8 +49,9 @@ class WallpaperWorkObserver(
     fun register() {
         observeAutoWorkCompletion(AutoWallpaperScheduler.WORK_PERIODIC)
         observePrefetchWorkCompletion()
-        observeApplyWork(WallpaperWorkNames.APPLY_URGENT, manualOnly = true)
-        observeApplyWork(WallpaperWorkNames.APPLY_AUTO, manualOnly = false)
+        observeManualApplyWork()
+        observeAutoApplyWork(WallpaperWorkNames.APPLY_AUTO)
+        observeAutoApplyWork(AutoWallpaperScheduler.WORK_DAILY_CHAIN)
         observeComplementWork()
         observePeriodicApplyBusy()
     }
@@ -62,6 +66,10 @@ class WallpaperWorkObserver(
             withContext(Dispatchers.Default) {
                 wm.getWorkInfosForUniqueWork(WallpaperWorkNames.APPLY_AUTO).get()
             }
+        val dailyChainInfos =
+            withContext(Dispatchers.Default) {
+                wm.getWorkInfosForUniqueWork(AutoWallpaperScheduler.WORK_DAILY_CHAIN).get()
+            }
         val complementInfos =
             withContext(Dispatchers.Default) {
                 wm.getWorkInfosForUniqueWork(WallpaperWorkNames.APPLY_DUAL_COMPLEMENT).get()
@@ -73,11 +81,13 @@ class WallpaperWorkObserver(
         withContext(Dispatchers.Main) {
             if (callbacks.isFinishing()) return@withContext
             lastApplyUrgentInfos = applyInfos
-            lastAutoApplyInfos = autoInfos
+            lastAlarmAutoApplyInfos = autoInfos
+            lastDailyChainInfos = dailyChainInfos
+            lastAutoApplyInfos = mergeAutoApplyInfos(autoInfos, dailyChainInfos)
             lastComplementInfos = complementInfos
             lastPeriodicInfos = periodicInfos
             callbacks.onApplyUrgentInfosUpdated(applyInfos)
-            callbacks.onAutoApplyInfosUpdated(autoInfos)
+            callbacks.onAutoApplyInfosUpdated(lastAutoApplyInfos)
             callbacks.onComplementInfosUpdated(complementInfos)
             callbacks.onPeriodicInfosUpdated(periodicInfos)
         }
@@ -92,12 +102,16 @@ class WallpaperWorkObserver(
             withContext(Dispatchers.Default) {
                 workManager.getWorkInfosForUniqueWork(WallpaperWorkNames.APPLY_AUTO).get()
             }
+        val dailyChainInfos =
+            withContext(Dispatchers.Default) {
+                workManager.getWorkInfosForUniqueWork(AutoWallpaperScheduler.WORK_DAILY_CHAIN).get()
+            }
         val periodicInfos =
             withContext(Dispatchers.Default) {
                 workManager.getWorkInfosForUniqueWork(AutoWallpaperScheduler.WORK_PERIODIC).get()
             }
         return WallpaperWorkNames.isApplyUrgentActive(applyInfos) ||
-            WallpaperWorkNames.isApplyRunning(autoInfos) ||
+            WallpaperWorkNames.isApplyRunning(mergeAutoApplyInfos(autoInfos, dailyChainInfos)) ||
             WallpaperWorkNames.isPeriodicApplyRunning(periodicInfos)
     }
 
@@ -153,33 +167,44 @@ class WallpaperWorkObserver(
         }
     }
 
-    private fun observeApplyWork(uniqueWorkName: String, manualOnly: Boolean) {
+    private fun observeManualApplyWork() {
+        val uniqueWorkName = WallpaperWorkNames.APPLY_URGENT
         workManager.getWorkInfosForUniqueWorkLiveData(uniqueWorkName).observe(owner) { infos ->
             if (callbacks.isFinishing()) return@observe
-            if (manualOnly) {
-                lastApplyUrgentInfos = infos
-                callbacks.onApplyUrgentInfosUpdated(infos)
-            } else {
-                lastAutoApplyInfos = infos
-                callbacks.onAutoApplyInfosUpdated(infos)
-            }
+            lastApplyUrgentInfos = infos
+            callbacks.onApplyUrgentInfosUpdated(infos)
             infos.forEach { info ->
                 val key = "$uniqueWorkName:${info.id}"
                 val prev = trackWorkState(key, info.state)
                 if (prev != null && !prev.isFinished && info.state.isFinished) {
                     when (info.state) {
-                        WorkInfo.State.SUCCEEDED ->
-                            if (manualOnly) {
-                                callbacks.onApplyUrgentFinished(true, info)
-                            } else {
-                                callbacks.onAutoApplyFinished(true, info)
-                            }
-                        WorkInfo.State.FAILED ->
-                            if (manualOnly) {
-                                callbacks.onApplyUrgentFinished(false, info)
-                            } else {
-                                callbacks.onAutoApplyFinished(false, info)
-                            }
+                        WorkInfo.State.SUCCEEDED -> callbacks.onApplyUrgentFinished(true, info)
+                        WorkInfo.State.FAILED -> callbacks.onApplyUrgentFinished(false, info)
+                        else -> Unit
+                    }
+                }
+            }
+        }
+    }
+
+    private fun observeAutoApplyWork(uniqueWorkName: String) {
+        workManager.getWorkInfosForUniqueWorkLiveData(uniqueWorkName).observe(owner) { infos ->
+            if (callbacks.isFinishing()) return@observe
+            if (uniqueWorkName == WallpaperWorkNames.APPLY_AUTO) {
+                lastAlarmAutoApplyInfos = infos
+            } else {
+                lastDailyChainInfos = infos
+            }
+            lastAutoApplyInfos = mergeAutoApplyInfos(lastAlarmAutoApplyInfos, lastDailyChainInfos)
+            callbacks.onAutoApplyInfosUpdated(lastAutoApplyInfos)
+
+            infos.forEach { info ->
+                val key = "$uniqueWorkName:${info.id}"
+                val prev = trackWorkState(key, info.state)
+                if (prev != null && !prev.isFinished && info.state.isFinished) {
+                    when (info.state) {
+                        WorkInfo.State.SUCCEEDED -> callbacks.onAutoApplyFinished(true, info)
+                        WorkInfo.State.FAILED -> callbacks.onAutoApplyFinished(false, info)
                         else -> Unit
                     }
                 }
@@ -217,6 +242,11 @@ class WallpaperWorkObserver(
     }
 
     companion object {
+        internal fun mergeAutoApplyInfos(
+            alarmInfos: List<WorkInfo>,
+            dailyChainInfos: List<WorkInfo>,
+        ): List<WorkInfo> = (alarmInfos + dailyChainInfos).distinctBy { it.id }
+
         /** PeriodicWork 每轮完成后回到 ENQUEUED，不会进入 SUCCEEDED。 */
         internal fun isPeriodicRunFinishedTransition(
             previous: WorkInfo.State?,

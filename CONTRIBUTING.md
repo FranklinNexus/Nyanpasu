@@ -14,9 +14,10 @@ Nyanpasu is built with these core values:
 
 ### Prerequisites
 
-- **Android Studio**: Latest stable version (Hedgehog or newer)
-- **JDK**: Version 8 or higher
-- **Kotlin**: 1.9+ (bundled with Android Studio)
+- **Android Studio**: A current stable version compatible with Android Gradle Plugin 8.13
+- **JDK**: Version 17
+- **Android SDK**: Platform 34 and current Android SDK Build Tools
+- **Kotlin**: 2.0.21 (configured by the project)
 - **Git**: For version control
 
 ### Setup Development Environment
@@ -24,8 +25,8 @@ Nyanpasu is built with these core values:
 1. **Fork the repository** on GitHub
 2. **Clone your fork**:
    ```bash
-   git clone https://github.com/YOUR_USERNAME/ACGWallpaper.git
-   cd ACGWallpaper
+   git clone https://github.com/YOUR_USERNAME/Nyanpasu.git
+   cd Nyanpasu
    ```
 3. **Open in Android Studio**: `File > Open > Select project folder`
 4. **Sync Gradle**: Click the 🐘 Sync Now button
@@ -46,7 +47,7 @@ Example: `feature/dark-mode-support`
 ### 1. Reporting Bugs 🐛
 
 **Before submitting a bug report:**
-- Check if the bug has already been reported in [Issues](https://github.com/YourUsername/ACGWallpaper/issues)
+- Check if the bug has already been reported in [Issues](https://github.com/FranklinNexus/Nyanpasu/issues)
 - Make sure you're using the latest version
 
 **When filing a bug report, include:**
@@ -61,7 +62,7 @@ Example: `feature/dark-mode-support`
 **Example bug report:**
 ```markdown
 **Device**: Pixel 7 Pro, Android 14
-**App Version**: 1.0.0
+**App Version**: 1.2.4
 
 **Steps to Reproduce:**
 1. Open app
@@ -137,6 +138,9 @@ Before submitting, make sure:
 We follow the [official Kotlin coding conventions](https://kotlinlang.org/docs/coding-conventions.html):
 
 ```kotlin
+import android.util.Log
+import kotlinx.coroutines.CancellationException
+
 // ✅ Good
 class WallpaperWorker(
     appContext: Context,
@@ -149,8 +153,10 @@ class WallpaperWorker(
         return try {
             // Implementation
             Result.success()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            e.printStackTrace()
+            Log.e("WallpaperWorker", "Work failed", e)
             Result.failure()
         }
     }
@@ -248,7 +254,6 @@ Contributors will be:
 - Listed in the **Contributors** section of README.md
 - Mentioned in release notes
 - Credited in the app's About page (coming soon!)
-- Sent virtual high-fives and cat memes 🐱
 
 ## 💬 Communication
 

@@ -1,12 +1,15 @@
 package com.kuroshimira.nyanpasu.search
-import com.kuroshimira.nyanpasu.network.AppHttpClient
-import com.kuroshimira.nyanpasu.network.EndpointHealthTracker
 
 import android.util.Log
+import com.kuroshimira.nyanpasu.network.AppHttpClient
+import com.kuroshimira.nyanpasu.network.EndpointHealthTracker
+import com.kuroshimira.nyanpasu.network.WallpaperUrlPolicy
+import java.net.URI
 import java.net.URLEncoder
 import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
 import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * 多线路 Booru 兜底：Moebooru 系 + Gelbooru 系，扩大 Tag 命中池。
@@ -67,10 +70,10 @@ object BooruPoolClient {
                 else -> GEL_PURE + GEL_NSFW
             }
         for (tag in tagCandidates) {
-            val normalized = normalizeGelbooruTagQuery(tag)
-            if (normalized.isEmpty()) continue
+            val query = buildGelbooruTagQuery(tag, r18Mode)
+            if (query.isEmpty()) continue
             for (base in EndpointHealthTracker.rank(bases)) {
-                fetchGelbooruJson(base, normalized, r18Mode)?.let { return it }
+                fetchGelbooruJson(base, query, r18Mode)?.let { return it }
             }
         }
         return ""
@@ -127,12 +130,12 @@ object BooruPoolClient {
             val body = AppHttpClient.getString(urlStr) ?: return null
             val arr = JSONArray(body)
             pickMoeUrl(arr, filter, r18Mode)?.also {
-                Log.d(TAG, "moe hit $endpoint tags=$tagQuery")
+                Log.d(TAG, "moe hit $endpoint")
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.w(TAG, "moe $endpoint: ${e.message}")
+            Log.w(TAG, "moe $endpoint failed type=${e.javaClass.simpleName}")
             null
         }
     }
@@ -186,31 +189,13 @@ object BooruPoolClient {
             val urlStr = "$base&tags=${encode(tag)}&limit=24"
             val body = AppHttpClient.getString(urlStr) ?: return null
             val arr = JSONArray(body)
-            val ranked = ArrayList<Pair<String, Int>>()
-            for (i in 0 until arr.length()) {
-                val o = arr.optJSONObject(i) ?: continue
-                val rating = o.optString("rating", "").lowercase()
-                if (!gelRatingAllowed(rating, r18Mode)) continue
-                val asset =
-                    SearchImageQuality.Asset(
-                        url = o.optString("file_url", ""),
-                        width = o.optInt("width", 0),
-                        height = o.optInt("height", 0),
-                        variant = SearchImageQuality.Variant.ORIGINAL,
-                    )
-                SearchImageQuality.score(asset)?.let { ranked.add(asset.url to it) }
-            }
-            ranked.takeIf { it.isNotEmpty() }?.let { candidates ->
-                Log.d(TAG, "gel hit $base tag=$tag")
-                val bestScore = candidates.maxOf { it.second }
-                val pool = candidates.filter { it.second >= bestScore - QUALITY_WINDOW }
-                pool[Random.nextInt(pool.size)]
-                    .first
+            pickGelUrl(arr, r18Mode, sourceBase = base)?.also {
+                Log.d(TAG, "gel hit $base")
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.w(TAG, "gel $base: ${e.message}")
+            Log.w(TAG, "gel $base failed type=${e.javaClass.simpleName}")
             null
         }
     }
@@ -233,14 +218,59 @@ object BooruPoolClient {
             else -> rating.lowercase()
         }
 
-    private fun gelRatingAllowed(rating: String, r18Mode: Int): Boolean =
-        when (r18Mode) {
-            0 -> rating !in EXPLICIT_GEL_RATINGS && rating != "q"
-            1 -> true
-            else -> rating !in EXPLICIT_GEL_RATINGS
+    internal fun gelRatingAllowed(rating: String, r18Mode: Int): Boolean {
+        val normalized =
+            when (rating.trim().lowercase()) {
+                "g", "general", "s", "safe" -> GelRating.SAFE
+                "q", "questionable", "sensitive" -> GelRating.QUESTIONABLE
+                "e", "explicit" -> GelRating.EXPLICIT
+                else -> GelRating.UNKNOWN
+            }
+        return when (r18Mode) {
+            0 -> normalized == GelRating.SAFE
+            1 -> normalized != GelRating.UNKNOWN
+            else -> normalized == GelRating.SAFE || normalized == GelRating.QUESTIONABLE
         }
+    }
 
-    private val EXPLICIT_GEL_RATINGS = setOf("explicit", "e")
+    internal fun pickGelUrl(
+        arr: JSONArray,
+        r18Mode: Int,
+        sourceBase: String = "",
+    ): String? {
+        val ranked = ArrayList<Pair<String, Int>>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            if (!gelRatingAllowed(o.optString("rating", ""), r18Mode)) continue
+            val asset =
+                SearchImageQuality.Asset(
+                    url = resolveGelFileUrl(o, sourceBase),
+                    width = o.optInt("width", 0),
+                    height = o.optInt("height", 0),
+                    variant = SearchImageQuality.Variant.ORIGINAL,
+                )
+            SearchImageQuality.score(asset)?.let { ranked.add(asset.url to it) }
+        }
+        if (ranked.isEmpty()) return null
+        val bestScore = ranked.maxOf { it.second }
+        val pool = ranked.filter { it.second >= bestScore - QUALITY_WINDOW }
+        return pool[Random.nextInt(pool.size)].first
+    }
+
+    internal fun resolveGelFileUrl(post: JSONObject, sourceBase: String): String {
+        post.optString("file_url", "").trim().takeIf { it.isNotEmpty() }?.let { return it }
+        val sourceHost = runCatching { URI(sourceBase).host?.lowercase() }.getOrNull()
+        if (sourceHost != TBIB_HOST) return ""
+        val directory = post.optInt("directory", -1)
+        val image = post.optString("image", "").trim()
+        if (directory < 0 || !TBIB_IMAGE_NAME.matches(image) || ".." in image) return ""
+        val resolved = "https://$TBIB_HOST/images/$directory/$image"
+        return resolved.takeIf { WallpaperUrlPolicy.isAllowed(it) }.orEmpty()
+    }
+
+    private enum class GelRating { SAFE, QUESTIONABLE, EXPLICIT, UNKNOWN }
+    private const val TBIB_HOST = "tbib.org"
+    private val TBIB_IMAGE_NAME = Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,255}")
     private const val MAX_TAG_COMBINATIONS = 12
     private const val QUALITY_WINDOW = 6
 
@@ -257,6 +287,12 @@ object BooruPoolClient {
             .map { it.trim().replace(' ', '_').lowercase() }
             .filter { it.isNotEmpty() }
             .joinToString(" ")
+
+    internal fun buildGelbooruTagQuery(tag: String, r18Mode: Int): String {
+        val normalized = normalizeGelbooruTagQuery(tag)
+        if (normalized.isEmpty()) return ""
+        return if (r18Mode == 0) "$normalized rating:general" else normalized
+    }
 
     private fun rankedMoeSites(sites: List<MoeSite>): List<MoeSite> {
         val byEndpoint = sites.associateBy { it.endpoint }

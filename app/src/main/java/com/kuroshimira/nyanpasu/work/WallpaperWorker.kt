@@ -1,10 +1,10 @@
 package com.kuroshimira.nyanpasu.work
+import com.kuroshimira.nyanpasu.network.AppHttpClient
 import com.kuroshimira.nyanpasu.network.ImageUrlFallback
 import com.kuroshimira.nyanpasu.network.EndpointHealthTracker
 import com.kuroshimira.nyanpasu.network.NetworkEnvironment
 import com.kuroshimira.nyanpasu.network.NetworkImageLoader
 import com.kuroshimira.nyanpasu.network.NetworkStatus
-import com.kuroshimira.nyanpasu.network.WallpaperUrlPolicy
 import com.kuroshimira.nyanpasu.schedule.AutoUpdateNotifier
 import com.kuroshimira.nyanpasu.schedule.AutoWallpaperScheduler
 import com.kuroshimira.nyanpasu.wallpaper.ImageProcessor
@@ -22,6 +22,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import coil.ImageLoader
+import coil.request.CachePolicy
 import coil.request.ImageRequest
 import coil.request.SuccessResult
 import kotlinx.coroutines.CancellationException
@@ -59,6 +60,31 @@ class WallpaperWorker(appContext: Context, workerParams: WorkerParameters) :
             periodic: Boolean,
             dailyChain: Boolean,
         ): Boolean = outcomeOk || periodic || dailyChain
+
+        internal fun shouldPersistUrgentSnapshot(
+            expectedFingerprint: String,
+            currentFingerprint: String,
+            manualGenerationAtStart: Long,
+            currentManualGeneration: Long,
+        ): Boolean =
+            expectedFingerprint.isNotEmpty() &&
+                expectedFingerprint == currentFingerprint &&
+                manualGenerationAtStart == currentManualGeneration
+
+        internal fun shouldPersistComplementSnapshot(
+            settingsSnapshotValid: Boolean,
+            expectedSourceUrl: String,
+            currentSourceUrl: String,
+            expectedLength: Long,
+            currentLength: Long,
+            expectedLastModified: Long,
+            currentLastModified: Long,
+        ): Boolean =
+            settingsSnapshotValid &&
+                expectedLength > 0L &&
+                expectedSourceUrl == currentSourceUrl &&
+                expectedLength == currentLength &&
+                expectedLastModified == currentLastModified
     }
 
     override suspend fun doWork(): Result {
@@ -74,6 +100,12 @@ class WallpaperWorker(appContext: Context, workerParams: WorkerParameters) :
         }
 
         val params = resolveParams(isAuto, isUrgent, prefs)
+        val urgentSnapshotFingerprint =
+            if (isUrgent) {
+                params.snapshotFingerprint()
+            } else {
+                null
+            }
 
         if (!isAuto && !isUrgent && !WallpaperPrefs.canApplyWallpaper(prefs)) {
             Log.w(TAG, "Skipped prefetch: Home and Lock both off")
@@ -100,6 +132,11 @@ class WallpaperWorker(appContext: Context, workerParams: WorkerParameters) :
             }
             return try {
                 val complementParams = resolveParams(isAuto = false, isUrgent = true, prefs)
+                val complementSnapshotFingerprint = complementParams.snapshotFingerprint()
+                val complementHomeFile = WallpaperFiles.homeFile(applicationContext)
+                val complementHomeSourceUrl = WallpaperPrefs.readHomeSourceUrl(prefs)
+                val complementHomeLength = complementHomeFile.length()
+                val complementHomeLastModified = complementHomeFile.lastModified()
                 val outcome =
                     WallpaperJobRunner.runLockComplement(
                         context = applicationContext,
@@ -110,6 +147,23 @@ class WallpaperWorker(appContext: Context, workerParams: WorkerParameters) :
                         lockState = complementParams.lockState,
                         r18Mode = complementParams.r18Mode,
                         downloadBitmap = { url -> downloadBitmap(imageLoader(applicationContext), url) },
+                        canPersist = {
+                            shouldPersistComplementSnapshot(
+                                settingsSnapshotValid =
+                                    shouldPersistUrgentSnapshot(
+                                        expectedFingerprint = complementSnapshotFingerprint,
+                                        currentFingerprint = WallpaperPrefs.prefetchSnapshotFingerprint(prefs),
+                                        manualGenerationAtStart = manualGenerationAtStart,
+                                        currentManualGeneration = WallpaperPrefs.readManualRefreshGeneration(prefs),
+                                    ),
+                                expectedSourceUrl = complementHomeSourceUrl,
+                                currentSourceUrl = WallpaperPrefs.readHomeSourceUrl(prefs),
+                                expectedLength = complementHomeLength,
+                                currentLength = complementHomeFile.length(),
+                                expectedLastModified = complementHomeLastModified,
+                                currentLastModified = complementHomeFile.lastModified(),
+                            )
+                        },
                     )
                 if (outcome.ok) Result.success(outcome.toWorkData()) else Result.failure(outcome.toWorkData())
             } catch (e: CancellationException) {
@@ -133,8 +187,12 @@ class WallpaperWorker(appContext: Context, workerParams: WorkerParameters) :
             val preparedOutcome =
                 try {
                     PreparedWallpaperApplier.tryApply(context = applicationContext) {
-                        !isAuto ||
-                            WallpaperPrefs.readManualRefreshGeneration(prefs) == manualGenerationAtStart
+                        shouldPersistUrgentSnapshot(
+                            expectedFingerprint = urgentSnapshotFingerprint.orEmpty(),
+                            currentFingerprint = WallpaperPrefs.prefetchSnapshotFingerprint(prefs),
+                            manualGenerationAtStart = manualGenerationAtStart,
+                            currentManualGeneration = WallpaperPrefs.readManualRefreshGeneration(prefs),
+                        )
                     }
                 } catch (e: CancellationException) {
                     throw e
@@ -192,11 +250,15 @@ class WallpaperWorker(appContext: Context, workerParams: WorkerParameters) :
                 recentUrls = WallpaperPrefs.recentUrlsForDedup(prefs),
                 downloadBitmap = { url -> downloadBitmap(imageLoader(applicationContext), url) },
                 canPersist = {
-                    when {
-                        isAuto ->
-                            WallpaperPrefs.readManualRefreshGeneration(prefs) == manualGenerationAtStart
-                        !isUrgent -> !isPrefetchSnapshotStale(prefs)
-                        else -> true
+                    if (isUrgent) {
+                        shouldPersistUrgentSnapshot(
+                            expectedFingerprint = urgentSnapshotFingerprint.orEmpty(),
+                            currentFingerprint = WallpaperPrefs.prefetchSnapshotFingerprint(prefs),
+                            manualGenerationAtStart = manualGenerationAtStart,
+                            currentManualGeneration = WallpaperPrefs.readManualRefreshGeneration(prefs),
+                        )
+                    } else {
+                        !isPrefetchSnapshotStale(prefs)
                     }
                 },
                 onPhase = { phase -> setProgress(workDataOf(PROGRESS_PHASE to phase)) },
@@ -236,6 +298,16 @@ class WallpaperWorker(appContext: Context, workerParams: WorkerParameters) :
         val lockState: Int,
         val r18Mode: Int,
     )
+
+    private fun JobParams.snapshotFingerprint(): String =
+        WallpaperPrefs.prefetchSnapshotFingerprint(
+            styleValue = styleValue,
+            r18Mode = r18Mode,
+            homeState = homeState,
+            lockState = lockState,
+            strictTags = strictTags,
+            softTags = softTags,
+        )
 
     /** 自动 / 手动 urgent 均读最新 Prefs；仅预取槽任务用 InputData 快照。 */
     private fun resolveParams(isAuto: Boolean, isUrgent: Boolean, prefs: android.content.SharedPreferences): JobParams {
@@ -343,7 +415,7 @@ class WallpaperWorker(appContext: Context, workerParams: WorkerParameters) :
         }
         val maxDim = ImageProcessor.maxDownloadDimension(applicationContext)
         for (candidate in candidates) {
-            val shortUrl = if (candidate.length > 96) candidate.take(96) + "…" else candidate
+            val host = AppHttpClient.requestHost(candidate)
             val startedAt = System.nanoTime()
             val bitmap = withTimeoutOrNull(DOWNLOAD_CANDIDATE_TIMEOUT_MS) {
                 downloadViaCoil(loader, candidate, maxDim)
@@ -354,10 +426,10 @@ class WallpaperWorker(appContext: Context, workerParams: WorkerParameters) :
                 elapsedMs = ((System.nanoTime() - startedAt) / 1_000_000L).coerceAtLeast(0L),
             )
             bitmap?.let {
-                Log.d(TAG, "download ok via coil $shortUrl")
+                Log.d(TAG, "download ok via coil host=$host")
                 return it
             }
-            Log.w(TAG, "download candidate failed: $shortUrl")
+            Log.w(TAG, "download candidate failed host=$host")
         }
         Log.e(TAG, "download gave up after ${candidates.size} candidate(s)")
         return null
@@ -370,16 +442,23 @@ class WallpaperWorker(appContext: Context, workerParams: WorkerParameters) :
                     .data(url)
                     .size(maxDim)
                     .allowHardware(false)
+                    // The worker owns and recycles this bitmap after processing.
+                    .memoryCachePolicy(CachePolicy.DISABLED)
                     .build()
             when (val outcome = loader.execute(request)) {
                 is SuccessResult -> {
-                    val bmp = (outcome.drawable as? BitmapDrawable)?.bitmap
-                    bmp?.copy(Bitmap.Config.ARGB_8888, false) ?: bmp
+                    (outcome.drawable as? BitmapDrawable)?.bitmap
                 }
                 else -> null
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            Log.w(TAG, "coil download failed $url: ${e.message}")
+            Log.w(
+                TAG,
+                "coil download failed host=${AppHttpClient.requestHost(url)} " +
+                    "type=${e.javaClass.simpleName}",
+            )
             null
         }
     }

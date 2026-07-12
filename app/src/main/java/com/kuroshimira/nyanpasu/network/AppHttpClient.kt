@@ -1,6 +1,9 @@
 package com.kuroshimira.nyanpasu.network
 
 import android.util.Log
+import java.io.IOException
+import java.net.ProtocolException
+import java.net.URI
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -14,7 +17,6 @@ import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
-import java.io.IOException
 
 /**
  * 全应用共享 OkHttp：JSON API 与图片下载共用 UA / Pixiv Referer 规则。
@@ -53,6 +55,11 @@ object AppHttpClient {
             chain.proceed(req)
         }
 
+    private val allowedImageRedirectInterceptor =
+        Interceptor { chain ->
+            executeAllowedImageRedirects(chain.request()) { request -> chain.proceed(request) }
+        }
+
     /** 搜索 / Booru / Ajax：适度超时 + 失败重试。 */
     val apiClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -72,6 +79,9 @@ object AppHttpClient {
             .readTimeout(45, TimeUnit.SECONDS)
             .writeTimeout(25, TimeUnit.SECONDS)
             .callTimeout(55, TimeUnit.SECONDS)
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .addInterceptor(allowedImageRedirectInterceptor)
             .addInterceptor(uaInterceptor)
             .addInterceptor(pixivRefererInterceptor)
             .build()
@@ -83,7 +93,7 @@ object AppHttpClient {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.w(TAG, "GET failed $url: ${e.message}")
+            Log.w(TAG, "GET failed host=${requestHost(url)} type=${e.javaClass.simpleName}")
             null
         }
     }
@@ -109,8 +119,10 @@ object AppHttpClient {
                 if (!response.isSuccessful) return null
                 response.body?.string()
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            Log.w(TAG, "GET failed $url: ${e.message}")
+            Log.w(TAG, "GET failed host=${requestHost(url)} type=${e.javaClass.simpleName}")
             null
         }
 
@@ -131,7 +143,12 @@ object AppHttpClient {
             call.enqueue(
                 object : Callback {
                     override fun onFailure(call: Call, e: IOException) {
-                        if (!call.isCanceled()) Log.w(TAG, "GET failed ${call.request().url}: ${e.message}")
+                        if (!call.isCanceled()) {
+                            Log.w(
+                                TAG,
+                                "GET failed host=${call.request().url.host} type=${e.javaClass.simpleName}",
+                            )
+                        }
                         if (!call.isCanceled()) {
                             EndpointHealthTracker.record(
                                 call.request().url.toString(),
@@ -151,8 +168,14 @@ object AppHttpClient {
                                 response.use {
                                     if (it.isSuccessful) it.body?.string() else null
                                 }
+                            } catch (e: CancellationException) {
+                                if (continuation.isActive) continuation.cancel(e)
+                                return
                             } catch (e: Exception) {
-                                Log.w(TAG, "GET body failed ${call.request().url}: ${e.message}")
+                                Log.w(
+                                    TAG,
+                                    "GET body failed host=${call.request().url.host} type=${e.javaClass.simpleName}",
+                                )
                                 null
                             }
                         EndpointHealthTracker.record(
@@ -195,14 +218,66 @@ object AppHttpClient {
             apiClient.newCall(request).execute().use { response ->
                 response.code in 200..399
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            Log.d(TAG, "probe $method $url: ${e.message}")
+            Log.d(TAG, "probe $method host=${requestHost(url)} type=${e.javaClass.simpleName}")
             false
         }
+
+    internal fun executeAllowedImageRedirects(
+        initialRequest: Request,
+        proceed: (Request) -> Response,
+    ): Response {
+        var request = initialRequest
+        repeat(MAX_IMAGE_REDIRECTS + 1) { redirectCount ->
+            requireAllowedImageUrl(request)
+            val response = proceed(request)
+            val location = response.header("Location")
+            if (response.code !in IMAGE_REDIRECT_CODES || location.isNullOrBlank()) return response
+            if ((response.code == 307 || response.code == 308) &&
+                request.method != "GET" && request.method != "HEAD"
+            ) {
+                return response
+            }
+            if (redirectCount >= MAX_IMAGE_REDIRECTS) {
+                response.close()
+                throw ProtocolException("Too many wallpaper redirects")
+            }
+            val target = response.request.url.resolve(location) ?: return response
+            if (!WallpaperUrlPolicy.isAllowed(target.toString())) {
+                response.close()
+                throw IOException("Blocked wallpaper redirect host=${target.host}")
+            }
+            val previous = response.request.url
+            val next = response.request.newBuilder().url(target)
+            if (previous.host != target.host || previous.port != target.port) {
+                next.removeHeader("Authorization")
+            }
+            response.close()
+            request = next.build()
+        }
+        throw ProtocolException("Too many wallpaper redirects")
+    }
+
+    private fun requireAllowedImageUrl(request: Request) {
+        if (!WallpaperUrlPolicy.isAllowed(request.url.toString())) {
+            throw IOException("Blocked wallpaper request host=${request.url.host}")
+        }
+    }
+
+    internal fun requestHost(url: String): String =
+        runCatching { URI(url).host?.lowercase() }
+            .getOrNull()
+            .orEmpty()
+            .ifEmpty { "invalid" }
 
     private fun buildGet(url: String, headers: Map<String, String>): Request {
         val builder = Request.Builder().url(url).get()
         headers.forEach { (key, value) -> builder.header(key, value) }
         return builder.build()
     }
+
+    private val IMAGE_REDIRECT_CODES = setOf(300, 301, 302, 303, 307, 308)
+    private const val MAX_IMAGE_REDIRECTS = 10
 }

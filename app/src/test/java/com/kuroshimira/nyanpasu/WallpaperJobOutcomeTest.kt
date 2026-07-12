@@ -1,13 +1,33 @@
 package com.kuroshimira.nyanpasu
 
+import com.kuroshimira.nyanpasu.wallpaper.WallpaperApplyResult
 import com.kuroshimira.nyanpasu.work.WallpaperJobOutcome
 import com.kuroshimira.nyanpasu.work.WallpaperFailureKind
+import com.kuroshimira.nyanpasu.work.WallpaperPipeline
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WallpaperJobOutcomeTest {
+
+    @Test
+    fun partialDualApply_invalidatesOldStoredLock() {
+        assertTrue(
+            WallpaperPipeline.shouldInvalidateStoredLock(
+                homeState = 1,
+                lockState = 2,
+                applyResult = WallpaperApplyResult(homeOk = true, lockOk = false),
+            ),
+        )
+        assertFalse(
+            WallpaperPipeline.shouldInvalidateStoredLock(
+                homeState = 1,
+                lockState = 1,
+                applyResult = WallpaperApplyResult(homeOk = true, lockOk = false),
+            ),
+        )
+    }
 
     @Test
     fun superseded_roundTripsThroughWorkData() {

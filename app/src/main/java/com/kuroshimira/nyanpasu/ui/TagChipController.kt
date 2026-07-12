@@ -6,6 +6,7 @@ import android.content.res.ColorStateList
 import android.view.View
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
 import com.google.android.material.chip.Chip
 import com.kuroshimira.nyanpasu.R
 import com.kuroshimira.nyanpasu.databinding.ActivityMainBinding
@@ -46,6 +47,10 @@ class TagChipController(
         tagsMap[displayTag] = isStrict
         val chip = Chip(activity)
         chip.text = displayTag
+        chip.contentDescription = activity.getString(R.string.accessibility_tag_chip, displayTag)
+        chip.setCloseIconContentDescription(
+            activity.getString(R.string.accessibility_remove_tag, displayTag),
+        )
         chip.isCheckable = true
         chip.isChecked = isStrict
         chip.isCloseIconVisible = true
@@ -82,15 +87,23 @@ class TagChipController(
     private fun updateChipStyle(chip: Chip, isStrict: Boolean) {
         if (isStrict) {
             chip.chipBackgroundColor = ColorStateList.valueOf(activity.getColor(R.color.brand_pink))
-            chip.setTextColor(Color.WHITE)
+            val onBrand = activity.getColor(R.color.button_on_text)
+            chip.setTextColor(onBrand)
             chip.chipStrokeWidth = 0f
-            chip.closeIconTint = ColorStateList.valueOf(Color.WHITE)
+            chip.closeIconTint = ColorStateList.valueOf(onBrand)
         } else {
-            chip.chipBackgroundColor = ColorStateList.valueOf(Color.parseColor("#F5F5F5"))
-            chip.setTextColor(Color.GRAY)
+            val inactiveText = activity.getColor(R.color.inactive_control_text)
+            chip.chipBackgroundColor = ColorStateList.valueOf(activity.getColor(R.color.input_bg))
+            chip.setTextColor(inactiveText)
             chip.chipStrokeColor = ColorStateList.valueOf(Color.LTGRAY)
-            chip.chipStrokeWidth = 2f
-            chip.closeIconTint = ColorStateList.valueOf(Color.GRAY)
+            chip.chipStrokeWidth = activity.resources.displayMetrics.density
+            chip.closeIconTint = ColorStateList.valueOf(inactiveText)
         }
+        ViewCompat.setStateDescription(
+            chip,
+            activity.getString(
+                if (isStrict) R.string.tag_strict_mode else R.string.tag_soft_mode,
+            ),
+        )
     }
 }

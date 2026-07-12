@@ -13,6 +13,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** Lolicon → Danbooru → Booru 池的串联编排。 */
 internal object SetuFetchPipeline {
 
+    private data class CandidateResult(val url: String, val accepted: Boolean)
+
     suspend fun buildAndFetch(
         primaryTags: List<String>,
         softTags: Array<String>,
@@ -23,8 +25,10 @@ internal object SetuFetchPipeline {
         intentSourceTags: Array<String>,
         route: NetworkRoute = NetworkRoute.NORMAL,
         attachSoftTag: Boolean = false,
+        acceptCandidate: (String) -> Boolean = { it.isNotEmpty() },
     ): String =
         hedgedFetch(
+            acceptCandidate = acceptCandidate,
             primaryCall = {
                 LoliconSearchClient.fetchTagged(
                         primaryTags,
@@ -90,8 +94,13 @@ internal object SetuFetchPipeline {
         return dan
     }
 
-    suspend fun fetchBare(r18Mode: Int, route: NetworkRoute = NetworkRoute.NORMAL): String =
+    suspend fun fetchBare(
+        r18Mode: Int,
+        route: NetworkRoute = NetworkRoute.NORMAL,
+        acceptCandidate: (String) -> Boolean = { it.isNotEmpty() },
+    ): String =
         hedgedFetch(
+            acceptCandidate = acceptCandidate,
             primaryCall = { LoliconSearchClient.fetchBare(r18Mode, route) },
             secondaryCall = { DanbooruSearchClient.fetchBooruPool(emptyList(), emptyArray(), r18Mode) },
         )
@@ -99,44 +108,46 @@ internal object SetuFetchPipeline {
     /** Primary fast-miss starts fallback immediately; a slow primary gets a bounded head start. */
     internal suspend fun hedgedFetch(
         hedgeDelayMs: Long = PROVIDER_HEDGE_DELAY_MS,
+        acceptCandidate: (String) -> Boolean = { it.isNotEmpty() },
         primaryCall: suspend () -> String,
         secondaryCall: suspend () -> String,
     ): String =
         supervisorScope {
-            val results = Channel<String>(capacity = 2)
-            val primaryWasEmpty = CompletableDeferred<Boolean>()
-            suspend fun safeCall(call: suspend () -> String): String =
+            val results = Channel<CandidateResult>(capacity = 2)
+            val primaryWasAccepted = CompletableDeferred<Boolean>()
+            suspend fun safeCall(call: suspend () -> String): CandidateResult =
                 try {
-                    call()
+                    val url = call()
+                    CandidateResult(url, url.isNotEmpty() && acceptCandidate(url))
                 } catch (e: CancellationException) {
                     if (!currentCoroutineContext().isActive) throw e
-                    ""
+                    CandidateResult("", accepted = false)
                 } catch (_: Exception) {
-                    ""
+                    CandidateResult("", accepted = false)
                 }
 
             val primary =
                 launch {
                     val result = safeCall(primaryCall)
-                    primaryWasEmpty.complete(result.isEmpty())
+                    primaryWasAccepted.complete(result.accepted)
                     results.send(result)
                 }
             val secondary =
                 launch {
-                    val emptyBeforeDelay =
+                    val acceptedBeforeDelay =
                         withTimeoutOrNull(hedgeDelayMs.coerceAtLeast(1L)) {
-                            primaryWasEmpty.await()
+                            primaryWasAccepted.await()
                         }
-                    if (emptyBeforeDelay == false) return@launch
+                    if (acceptedBeforeDelay == true) return@launch
                     results.send(safeCall(secondaryCall))
                 }
             try {
                 repeat(2) {
                     val result = results.receive()
-                    if (result.isNotEmpty()) {
+                    if (result.accepted) {
                         primary.cancel()
                         secondary.cancel()
-                        return@supervisorScope result
+                        return@supervisorScope result.url
                     }
                 }
                 ""

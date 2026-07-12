@@ -47,6 +47,7 @@ object WallpaperPrefs {
     const val KEY_ACTIVE_COMPLEMENT_WORK_ID = "ACTIVE_COMPLEMENT_WORK_ID"
     const val KEY_ACTIVE_COMPLEMENT_STARTED_AT = "ACTIVE_COMPLEMENT_STARTED_AT"
     const val KEY_LAST_SYSTEM_APPLY_STAMP = "LAST_SYSTEM_APPLY_STAMP"
+    const val KEY_LAST_SYSTEM_TARGET_FINGERPRINT = "LAST_SYSTEM_TARGET_FINGERPRINT"
     const val KEY_MANUAL_REFRESH_GENERATION = "MANUAL_REFRESH_GENERATION"
     private const val DUAL_COMPLEMENT_COOLDOWN_MS = 120_000L
     private const val ACTIVE_MANUAL_STALE_MS = 2 * 60_000L
@@ -441,6 +442,14 @@ object WallpaperPrefs {
 
     fun needsSystemSync(context: Context): Boolean {
         val prefs = prefs(context)
+        val (homeState, lockState) = readHomeLockState(prefs)
+        if (!WallpaperTargetMode.isEnabled(homeState) && !WallpaperTargetMode.isEnabled(lockState)) {
+            return false
+        }
+        val expectedTarget = systemTargetFingerprint(homeState, lockState)
+        if (prefs.getString(KEY_LAST_SYSTEM_TARGET_FINGERPRINT, null) != expectedTarget) {
+            return true
+        }
         val appliedStamp = prefs.getLong(KEY_LAST_SYSTEM_APPLY_STAMP, 0L)
         val home = WallpaperFiles.homeFile(context)
         val lock = WallpaperFiles.lockFile(context)
@@ -452,8 +461,17 @@ object WallpaperPrefs {
         return latest > appliedStamp
     }
 
-    fun markSystemSynced(context: Context) {
-        prefs(context).edit().putLong(KEY_LAST_SYSTEM_APPLY_STAMP, System.currentTimeMillis()).apply()
+    fun systemTargetFingerprint(homeState: Int, lockState: Int): String =
+        "v1:${homeState.coerceIn(0, 2)}:${lockState.coerceIn(0, 2)}"
+
+    fun markSystemSynced(context: Context, homeState: Int, lockState: Int) {
+        prefs(context).edit()
+            .putLong(KEY_LAST_SYSTEM_APPLY_STAMP, System.currentTimeMillis())
+            .putString(
+                KEY_LAST_SYSTEM_TARGET_FINGERPRINT,
+                systemTargetFingerprint(homeState, lockState),
+            )
+            .apply()
     }
 
     /** 仅当当前模式要求的 apply 目标全部成功时才标记已同步。 */
@@ -464,7 +482,7 @@ object WallpaperPrefs {
         result: WallpaperApplyResult,
     ) {
         if (!applyOutcomeComplete(homeState, lockState, result)) return
-        markSystemSynced(context)
+        markSystemSynced(context, homeState, lockState)
     }
 
     fun applyOutcomeComplete(
