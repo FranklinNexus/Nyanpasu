@@ -466,10 +466,10 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         if (this::binding.isInitialized && this::workBindings.isInitialized) {
             AppPermissions.completePendingAutoUpdateSetupOnResume(this)
-            if (this::scheduleUi.isInitialized && binding.switchDaily.isChecked) {
-                scheduleUi.reconcileOnResume()
-            }
             lifecycleScope.launch {
+                if (this@MainActivity::scheduleUi.isInitialized && binding.switchDaily.isChecked) {
+                    scheduleUi.reconcileOnResume()
+                }
                 workObserver.syncOnResume()
                 prefetchCoordinator.migrateIfNeeded()
                 preview.loadPreview()

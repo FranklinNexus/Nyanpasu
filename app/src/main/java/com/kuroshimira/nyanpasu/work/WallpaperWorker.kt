@@ -61,6 +61,9 @@ class WallpaperWorker(appContext: Context, workerParams: WorkerParameters) :
             dailyChain: Boolean,
         ): Boolean = outcomeOk || periodic || dailyChain
 
+        internal fun isLegacyPeriodicWorker(workerTags: Set<String>): Boolean =
+            workerTags.contains(WallpaperWorkNames.TAG_AUTO_PERIODIC)
+
         internal fun shouldPersistUrgentSnapshot(
             expectedFingerprint: String,
             currentFingerprint: String,
@@ -96,6 +99,19 @@ class WallpaperWorker(appContext: Context, workerParams: WorkerParameters) :
         val manualGenerationAtStart = WallpaperPrefs.readManualRefreshGeneration(prefs)
         if (isAuto && !WallpaperPrefs.isAutoUpdateEnabled(prefs)) {
             Log.d(TAG, "Skipped: auto update disabled")
+            return Result.success()
+        }
+        val expectedScheduleIndex = inputData.getInt(AutoWallpaperTickWorker.INPUT_SCHEDULE_INDEX, -1)
+        val expectedScheduleGeneration = inputData.getLong(AutoWallpaperTickWorker.INPUT_SCHEDULE_GENERATION, -1L)
+        if (isAuto && expectedScheduleIndex > 0 &&
+            !AutoWallpaperTickWorker.isCurrentSchedule(
+                expectedScheduleIndex = expectedScheduleIndex,
+                expectedScheduleGeneration = expectedScheduleGeneration,
+                currentScheduleIndex = WallpaperPrefs.readScheduleIndex(prefs),
+                currentScheduleGeneration = WallpaperPrefs.readAutoScheduleGeneration(prefs),
+            )
+        ) {
+            Log.d(TAG, "Skipped: periodic apply belongs to an obsolete schedule")
             return Result.success()
         }
 
@@ -175,7 +191,7 @@ class WallpaperWorker(appContext: Context, workerParams: WorkerParameters) :
         }
 
         // 手动请求代表用户刚刚主动换过图，本轮自动任务视为已满足，直接进入下一周期。
-        if (isAuto && isManualApplyActive()) {
+        if (isAuto && isManualApplyBlockingAuto(prefs)) {
             return completeAutoSuperseded()
         }
 
@@ -218,6 +234,9 @@ class WallpaperWorker(appContext: Context, workerParams: WorkerParameters) :
 
         if (isUrgent && isAuto && shouldDeferAutoApply()) {
             Log.d(TAG, "Another apply work active, defer auto")
+            if (isDailyChainAutoRun() || isPeriodicAutoRun()) {
+                return completeScheduledTickWithoutApply()
+            }
             return Result.retry()
         }
 
@@ -225,6 +244,11 @@ class WallpaperWorker(appContext: Context, workerParams: WorkerParameters) :
             Log.w(TAG, "Skipped: no usable network")
             if (isAuto) {
                 AutoUpdateNotifier.recordFailure(applicationContext)
+                if (isDailyChainAutoRun() || isPeriodicAutoRun()) {
+                    return completeScheduledTickWithoutApply(
+                        WallpaperJobOutcome.networkUnavailable().toWorkData(),
+                    )
+                }
                 return Result.retry()
             }
             return Result.failure(WallpaperJobOutcome.networkUnavailable().toWorkData())
@@ -264,7 +288,13 @@ class WallpaperWorker(appContext: Context, workerParams: WorkerParameters) :
                 onPhase = { phase -> setProgress(workDataOf(PROGRESS_PHASE to phase)) },
             )
             val output = outcome.toWorkData()
-            if (outcome.retryRecommended) return Result.retry()
+            if (outcome.retryRecommended) {
+                if (isAuto && (isDailyChainAutoRun() || isPeriodicAutoRun())) {
+                    AutoUpdateNotifier.showJobResult(applicationContext, outcome)
+                    return completeScheduledTickWithoutApply(output)
+                }
+                return Result.retry()
+            }
             if (outcome.superseded) {
                 return if (isAuto) completeAutoSuperseded(output) else Result.success(output)
             }
@@ -340,7 +370,7 @@ class WallpaperWorker(appContext: Context, workerParams: WorkerParameters) :
     }
 
     private fun isPeriodicAutoRun(): Boolean =
-        tags.contains(WallpaperWorkNames.TAG_AUTO_PERIODIC)
+        isLegacyPeriodicWorker(tags)
 
     private fun isDailyChainAutoRun(): Boolean =
         tags.contains(WallpaperWorkNames.TAG_DAILY_CHAIN)
@@ -352,31 +382,43 @@ class WallpaperWorker(appContext: Context, workerParams: WorkerParameters) :
                 .get()
         }
 
-    private suspend fun isManualApplyActive(): Boolean {
+    private suspend fun isManualApplyBlockingAuto(
+        prefs: android.content.SharedPreferences,
+    ): Boolean {
         val infos = workInfosFor(WallpaperWorkNames.APPLY_URGENT)
-        return WallpaperWorkNames.isManualApplyActive(infos)
+        val activeId =
+            WallpaperPrefs.readActiveManualWorkId(prefs)
+                ?.let { runCatching { java.util.UUID.fromString(it) }.getOrNull() }
+        return WallpaperWorkNames.isManualApplyBlockingAuto(
+            infos = infos,
+            activeManualId = activeId,
+            activeManualIsStale = WallpaperPrefs.isActiveManualWorkStale(prefs),
+        )
     }
 
-    private suspend fun isPeriodicApplyRunning(): Boolean {
-        if (isPeriodicAutoRun()) return false
-        val infos = workInfosFor(WallpaperWorkNames.AUTO_PERIODIC)
-        return WallpaperWorkNames.isPeriodicApplyRunning(infos, excludeId = id)
-    }
-
-    /** 自动 / 周期 apply 让位给进行中的写入或其它自动任务。手动请求在调用处直接胜出。 */
+    /** 自动 apply 只让位给真正 RUNNING 的写入；退避中的 ENQUEUED 任务不能锁死后续周期。 */
     private suspend fun shouldDeferAutoApply(): Boolean {
         if (WallpaperWriteGuard.isWriteInProgress()) return true
-        if (isPeriodicApplyRunning()) return true
-        if (isDailyChainAutoRun()) return false
-        val autoInfos = workInfosFor(WallpaperWorkNames.APPLY_AUTO)
-        return autoInfos.any {
-            (it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.ENQUEUED) &&
-                it.id != id
+        val autoQueues =
+            listOf(
+                WallpaperWorkNames.APPLY_AUTO,
+                WallpaperWorkNames.APPLY_PERIODIC,
+                WallpaperWorkNames.AUTO_DAILY_CHAIN,
+            )
+        return autoQueues.any { uniqueName ->
+            WallpaperWorkNames.isOtherApplyRunning(workInfosFor(uniqueName), excludeId = id)
         }
     }
 
     private fun completeAutoSuperseded(output: androidx.work.Data = androidx.work.Data.EMPTY): Result {
         Log.d(TAG, "Auto apply superseded by manual refresh")
+        AutoWallpaperScheduler.onAutoWorkCompleted(applicationContext, tags)
+        return Result.success(output)
+    }
+
+    private fun completeScheduledTickWithoutApply(
+        output: androidx.work.Data = androidx.work.Data.EMPTY,
+    ): Result {
         AutoWallpaperScheduler.onAutoWorkCompleted(applicationContext, tags)
         return Result.success(output)
     }

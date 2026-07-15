@@ -213,6 +213,7 @@ class RefreshWorkController(
         val wm = WorkManager.getInstance(activity)
         // 用户操作优先：自动/补图任务可稍后由调度器恢复，不能让退避中的后台任务锁死按钮。
         wm.cancelUniqueWork(WallpaperWorkNames.APPLY_AUTO)
+        wm.cancelUniqueWork(WallpaperWorkNames.APPLY_PERIODIC)
         wm.cancelUniqueWork(WallpaperWorkNames.APPLY_DUAL_COMPLEMENT)
         listOf("a", "b").forEach { slot ->
             wm.cancelUniqueWork(WallpaperWorkNames.prefetchWorkName(slot))
@@ -237,13 +238,13 @@ class RefreshWorkController(
                 .addTag(WallpaperWorkNames.TAG_MANUAL_REFRESH)
                 .build()
         currentManualWorkId = request.id
+        val prefs = WallpaperPrefs.prefs(activity)
+        WallpaperPrefs.saveActiveManualWorkId(prefs, request.id)
         val operation = wm.enqueueUniqueWork(
             WallpaperWorkNames.APPLY_URGENT,
             ExistingWorkPolicy.REPLACE,
             request,
         )
-        val prefs = WallpaperPrefs.prefs(activity)
-        WallpaperPrefs.saveActiveManualWorkId(prefs, request.id)
         operation.result.addListener(
             {
                 try {

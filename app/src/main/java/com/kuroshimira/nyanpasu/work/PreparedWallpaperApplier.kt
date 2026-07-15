@@ -1,11 +1,15 @@
 package com.kuroshimira.nyanpasu.work
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.util.Log
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.kuroshimira.nyanpasu.wallpaper.ImageProcessor
 import com.kuroshimira.nyanpasu.wallpaper.WallpaperApplier
+import com.kuroshimira.nyanpasu.wallpaper.WallpaperApplyResult
 import com.kuroshimira.nyanpasu.wallpaper.WallpaperFiles
 import com.kuroshimira.nyanpasu.wallpaper.WallpaperHistory
 import com.kuroshimira.nyanpasu.wallpaper.WallpaperPrefs
@@ -15,8 +19,19 @@ import com.kuroshimira.nyanpasu.wallpaper.WallpaperWriteGuard
 /** 将匹配当前设置的预取槽串行消费为当前壁纸；cache miss 返回 null。 */
 object PreparedWallpaperApplier {
 
+    private const val TAG = "PreparedWallpaperApplier"
+
     suspend fun tryApply(
         context: Context,
+        applyWallpaper: suspend (Context, Bitmap, Int, Int) -> WallpaperApplyResult =
+            { applyContext, bitmap, homeState, lockState ->
+                WallpaperApplier.applyForStates(
+                    context = applyContext,
+                    homeBitmap = bitmap,
+                    homeState = homeState,
+                    lockState = lockState,
+                )
+            },
         canConsume: () -> Boolean = { true },
     ): WallpaperJobOutcome? {
         return WallpaperWriteGuard.withWriteLock {
@@ -36,20 +51,25 @@ object PreparedWallpaperApplier {
                 if (!prepared.exists() || prepared.length() == 0L ||
                     WallpaperPrefs.readBufferFingerprint(prefs, slot) != expectedFingerprint
                 ) {
+                    invalidateSlot(prefs, prepared, slot)
                     return@repeat
                 }
 
-                val raw =
-                    withContext(Dispatchers.IO) {
-                        BitmapFactory.decodeFile(prepared.absolutePath)
-                    }
-                if (raw == null) {
-                    prepared.delete()
-                    WallpaperPrefs.clearBufferSourceUrl(prefs, slot)
-                    return@repeat
-                }
-                val bitmap = ImageProcessor.downscaleIfNeeded(raw, ImageProcessor.maxDownloadDimension(context))
+                var raw: Bitmap? = null
+                var bitmap: Bitmap? = null
                 try {
+                    raw =
+                        withContext(Dispatchers.IO) {
+                            BitmapFactory.decodeFile(prepared.absolutePath)
+                        }
+                    val decoded = raw
+                    if (decoded == null) {
+                        invalidateSlot(prefs, prepared, slot)
+                        return@repeat
+                    }
+                    val preparedBitmap =
+                        ImageProcessor.downscaleIfNeeded(decoded, ImageProcessor.maxDownloadDimension(context))
+                    bitmap = preparedBitmap
                     // Settings are not guarded by the file mutex, so revalidate immediately before
                     // touching WallpaperManager rather than using a WorkRequest snapshot.
                     val liveStates = WallpaperPrefs.readHomeLockState(prefs)
@@ -61,19 +81,16 @@ object PreparedWallpaperApplier {
 
                     WallpaperHistory.backup(context)
                     val applyResult =
-                        WallpaperApplier.applyForStates(
-                            context = context,
-                            homeBitmap = bitmap,
-                            homeState = homeState,
-                            lockState = lockState,
-                        )
+                        applyWallpaper(context, preparedBitmap, homeState, lockState)
                     if (!WallpaperPrefs.applyOutcomeComplete(homeState, lockState, applyResult)) {
-                        return@withWriteLock WallpaperJobOutcome(ok = false, applyResult = applyResult)
+                        invalidateSlot(prefs, prepared, slot)
+                        return@repeat
                     }
                     if (!canConsume() ||
                         WallpaperPrefs.readHomeLockState(prefs) != (homeState to lockState) ||
                         WallpaperPrefs.prefetchSnapshotFingerprint(prefs) != expectedFingerprint
                     ) {
+                        invalidateSlot(prefs, prepared, slot)
                         return@withWriteLock WallpaperJobOutcome.superseded()
                     }
 
@@ -91,7 +108,7 @@ object PreparedWallpaperApplier {
                         // WallpaperManager already accepted the bitmap. Preserve local/system
                         // consistency even if moving the prepared file itself failed.
                         withContext(Dispatchers.IO) {
-                            WallpaperFiles.saveBitmapSafely(context, bitmap, destination)
+                            WallpaperFiles.saveBitmapSafely(context, preparedBitmap, destination)
                             prepared.delete()
                         }
                     }
@@ -109,11 +126,26 @@ object PreparedWallpaperApplier {
                     WallpaperPrefs.markSystemSyncedIfComplete(context, homeState, lockState, applyResult)
                     WallpaperPrefs.clearDualComplementCooldown(prefs)
                     return@withWriteLock WallpaperJobOutcome(ok = true, applyResult = applyResult)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "Discarding failed prepared slot=$slot", e)
+                    invalidateSlot(prefs, prepared, slot)
                 } finally {
-                    bitmap.takeIf { !it.isRecycled }?.recycle()
+                    bitmap?.takeIf { !it.isRecycled }?.recycle()
+                    raw?.takeIf { it !== bitmap && !it.isRecycled }?.recycle()
                 }
             }
             null
         }
+    }
+
+    private suspend fun invalidateSlot(
+        prefs: android.content.SharedPreferences,
+        prepared: java.io.File,
+        slot: String,
+    ) {
+        withContext(Dispatchers.IO) { prepared.delete() }
+        WallpaperPrefs.clearBufferSourceUrl(prefs, slot)
     }
 }

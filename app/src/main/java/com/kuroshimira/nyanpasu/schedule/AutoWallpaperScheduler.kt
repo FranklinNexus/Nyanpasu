@@ -10,14 +10,19 @@ import androidx.work.BackoffPolicy
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.Operation
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
 import com.kuroshimira.nyanpasu.wallpaper.WallpaperPrefs
+import com.kuroshimira.nyanpasu.work.AutoWallpaperTickWorker
 import com.kuroshimira.nyanpasu.work.WallpaperWorker
 import com.kuroshimira.nyanpasu.work.WallpaperWorkNames
 import java.util.Calendar
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** 调度结果，供 UI 提示用户（如 Daily 无精确闹钟权限时走 WorkManager 7:00 链）。 */
 enum class ScheduleResult {
@@ -95,7 +100,11 @@ object AutoWallpaperScheduler {
                 ScheduleResult.DAILY_FALLBACK_CHAIN
             }
         } else {
-            schedulePeriodicWork(context, scheduleIndex)
+            schedulePeriodicWork(
+                context,
+                scheduleIndex,
+                ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE,
+            )
             ScheduleResult.PERIODIC
         }
         WallpaperPrefs.markScheduledIndex(prefs, scheduleIndex)
@@ -109,6 +118,7 @@ object AutoWallpaperScheduler {
     private fun ensureScheduled(context: Context, scheduleIndex: Int): ScheduleResult {
         return if (scheduleIndex == 0) {
             WorkManager.getInstance(context).cancelUniqueWork(WORK_PERIODIC)
+            WorkManager.getInstance(context).cancelUniqueWork(WallpaperWorkNames.APPLY_PERIODIC)
             if (scheduleDailyAlarm(context)) {
                 cancelDailyWorkChain(context)
                 ScheduleResult.DAILY_ALARM
@@ -119,6 +129,7 @@ object AutoWallpaperScheduler {
         } else {
             cancelDailyAlarm(context)
             cancelDailyWorkChain(context)
+            WorkManager.getInstance(context).cancelUniqueWork(WallpaperWorkNames.APPLY_AUTO)
             schedulePeriodicWork(context, scheduleIndex, ExistingPeriodicWorkPolicy.UPDATE)
             ScheduleResult.PERIODIC
         }
@@ -126,10 +137,12 @@ object AutoWallpaperScheduler {
 
     /** 取消自动调度与自动 apply，不打断进行中的手动 Refresh。 */
     fun cancelScheduling(context: Context) {
+        WallpaperPrefs.advanceAutoScheduleGeneration(WallpaperPrefs.prefs(context))
         cancelDailyAlarm(context)
         cancelDailyWorkChain(context)
         WorkManager.getInstance(context).cancelUniqueWork(WORK_PERIODIC)
         WorkManager.getInstance(context).cancelUniqueWork(WallpaperWorkNames.APPLY_AUTO)
+        WorkManager.getInstance(context).cancelUniqueWork(WallpaperWorkNames.APPLY_PERIODIC)
         WallpaperWorkNames.cancelLegacyApplyWorks(context)
         WallpaperPrefs.clearScheduledIndex(WallpaperPrefs.prefs(context))
     }
@@ -143,14 +156,15 @@ object AutoWallpaperScheduler {
 
     fun onDailyAlarmFired(context: Context) {
         val prefs = WallpaperPrefs.prefs(context)
-        if (!WallpaperPrefs.isAutoUpdateEnabled(prefs) || !WallpaperPrefs.canApplyWallpaper(prefs)) {
+        if (!WallpaperPrefs.isAutoUpdateEnabled(prefs) ||
+            !WallpaperPrefs.canApplyWallpaper(prefs) ||
+            WallpaperPrefs.readScheduleIndex(prefs) != 0
+        ) {
             return
         }
         enqueueAutoWallpaperWork(context)
-        if (WallpaperPrefs.readScheduleIndex(prefs) == 0) {
-            if (!scheduleDailyAlarm(context)) {
-                scheduleDailyWorkChain(context)
-            }
+        if (!scheduleDailyAlarm(context)) {
+            scheduleDailyWorkChain(context)
         }
     }
 
@@ -168,13 +182,48 @@ object AutoWallpaperScheduler {
         }
     }
 
-    /** 从设置返回时对齐 Daily 调度权限；不会重置 6/12/24h 的周期计时。 */
-    fun reconcileOnResume(context: Context): ScheduleResult? {
+    /** 从设置返回时修复丢失的调度；健康的 6/12/24h ticker 保留原周期锚点。 */
+    suspend fun reconcileOnResume(context: Context): ScheduleResult? {
         val prefs = WallpaperPrefs.prefs(context)
         if (!WallpaperPrefs.isAutoUpdateEnabled(prefs) || !WallpaperPrefs.canApplyWallpaper(prefs)) {
             return null
         }
-        if (WallpaperPrefs.readScheduleIndex(prefs) != 0) return null
+        val scheduleIndex = WallpaperPrefs.readScheduleIndex(prefs)
+        if (scheduleIndex != 0) {
+            cancelDailyAlarm(context)
+            cancelDailyWorkChain(context)
+            WorkManager.getInstance(context).cancelUniqueWork(WallpaperWorkNames.APPLY_AUTO)
+            val policy =
+                try {
+                    val infos =
+                        withContext(Dispatchers.IO) {
+                            WorkManager.getInstance(context).getWorkInfosForUniqueWork(WORK_PERIODIC).get()
+                        }
+                    val active = infos.filter { !it.state.isFinished }
+                    val healthy =
+                        active.size == 1 &&
+                            active.single().tags.contains(WallpaperWorkNames.TAG_AUTO_PERIODIC_TICK)
+                    if (healthy) {
+                        ExistingPeriodicWorkPolicy.UPDATE
+                    } else {
+                        ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // Unknown is not evidence that the ticker is missing. UPDATE preserves a
+                    // healthy anchor and also inserts work when no active WorkSpec exists.
+                    Log.w(TAG, "Unable to inspect periodic ticker; applying conservative UPDATE", e)
+                    ExistingPeriodicWorkPolicy.UPDATE
+                }
+            schedulePeriodicWork(
+                context,
+                scheduleIndex,
+                policy,
+            )
+            WallpaperPrefs.markScheduledIndex(prefs, scheduleIndex)
+            return ScheduleResult.PERIODIC
+        }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         if (!alarmManager.canScheduleExactAlarms()) {
@@ -237,6 +286,31 @@ object AutoWallpaperScheduler {
             .build()
         WorkManager.getInstance(context).enqueueUniqueWork(
             WallpaperWorkNames.APPLY_AUTO,
+            ExistingWorkPolicy.REPLACE,
+            request,
+        )
+    }
+
+    /** A periodic tick gets its own replaceable apply queue so its retries cannot alter the clock. */
+    fun enqueuePeriodicWallpaperWork(
+        context: Context,
+        expectedScheduleIndex: Int,
+        expectedScheduleGeneration: Long,
+    ): Operation {
+        val request = OneTimeWorkRequestBuilder<WallpaperWorker>()
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.MINUTES)
+            .setInputData(
+                workDataOf(
+                    "IS_URGENT" to true,
+                    "IS_AUTO" to true,
+                    AutoWallpaperTickWorker.INPUT_SCHEDULE_INDEX to expectedScheduleIndex,
+                    AutoWallpaperTickWorker.INPUT_SCHEDULE_GENERATION to expectedScheduleGeneration,
+                ),
+            )
+            .addTag(WallpaperWorkNames.TAG_AUTO_PERIODIC_APPLY)
+            .build()
+        return WorkManager.getInstance(context).enqueueUniqueWork(
+            WallpaperWorkNames.APPLY_PERIODIC,
             ExistingWorkPolicy.REPLACE,
             request,
         )
@@ -309,16 +383,17 @@ object AutoWallpaperScheduler {
     ) {
         val index = WallpaperPrefs.coerceScheduleIndex(scheduleIndex)
         val hours = INTERVAL_HOURS[index].toLong()
-        val request = PeriodicWorkRequestBuilder<WallpaperWorker>(hours, TimeUnit.HOURS)
+        val scheduleGeneration =
+            WallpaperPrefs.readAutoScheduleGeneration(WallpaperPrefs.prefs(context))
+        val request = PeriodicWorkRequestBuilder<AutoWallpaperTickWorker>(hours, TimeUnit.HOURS)
             .setInitialDelay(hours, TimeUnit.HOURS)
-            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.MINUTES)
             .setInputData(
                 workDataOf(
-                    "IS_URGENT" to true,
-                    "IS_AUTO" to true,
+                    AutoWallpaperTickWorker.INPUT_SCHEDULE_INDEX to index,
+                    AutoWallpaperTickWorker.INPUT_SCHEDULE_GENERATION to scheduleGeneration,
                 ),
             )
-            .addTag(WallpaperWorkNames.TAG_AUTO_PERIODIC)
+            .addTag(WallpaperWorkNames.TAG_AUTO_PERIODIC_TICK)
             .build()
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(
             WORK_PERIODIC,

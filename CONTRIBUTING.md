@@ -62,7 +62,7 @@ Example: `feature/dark-mode-support`
 **Example bug report:**
 ```markdown
 **Device**: Pixel 7 Pro, Android 14
-**App Version**: 1.2.4
+**App Version**: 1.2.5
 
 **Steps to Reproduce:**
 1. Open app

@@ -49,6 +49,7 @@ object WallpaperPrefs {
     const val KEY_LAST_SYSTEM_APPLY_STAMP = "LAST_SYSTEM_APPLY_STAMP"
     const val KEY_LAST_SYSTEM_TARGET_FINGERPRINT = "LAST_SYSTEM_TARGET_FINGERPRINT"
     const val KEY_MANUAL_REFRESH_GENERATION = "MANUAL_REFRESH_GENERATION"
+    const val KEY_AUTO_SCHEDULE_GENERATION = "AUTO_SCHEDULE_GENERATION"
     private const val DUAL_COMPLEMENT_COOLDOWN_MS = 120_000L
     private const val ACTIVE_MANUAL_STALE_MS = 2 * 60_000L
 
@@ -79,6 +80,17 @@ object WallpaperPrefs {
 
     fun clearScheduledIndex(prefs: SharedPreferences) {
         prefs.edit().remove(KEY_SCHEDULED_INDEX).apply()
+    }
+
+    fun readAutoScheduleGeneration(prefs: SharedPreferences): Long =
+        prefs.getLong(KEY_AUTO_SCHEDULE_GENERATION, 0L)
+
+    /** Invalidates ticker/apply work that was created for an earlier scheduling session. */
+    fun advanceAutoScheduleGeneration(prefs: SharedPreferences): Long {
+        val current = readAutoScheduleGeneration(prefs)
+        val next = if (current == Long.MAX_VALUE) 1L else current + 1L
+        prefs.edit().putLong(KEY_AUTO_SCHEDULE_GENERATION, next).apply()
+        return next
     }
 
     fun readManualRefreshGeneration(prefs: SharedPreferences): Long =
