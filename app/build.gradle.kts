@@ -52,8 +52,8 @@ android {
         applicationId = "com.kuroshimira.nyanpasu"
         minSdk = 24
         targetSdk = 34
-        versionCode = 6
-        versionName = "1.2.4"
+        versionCode = 7
+        versionName = "1.2.5"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

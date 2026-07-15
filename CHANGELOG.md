@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.5] - 2026-07-15
+
+### Changed
+- 6 / 12 / 24 小时调度改为轻量周期 ticker 投递独立的一次性换图任务；搜索、下载或网络重试不再改变周期时钟。
+- 应用回到前台时会检查周期 ticker，健康任务使用 `UPDATE` 保留原计时锚点，丢失或终止的任务会自动重建。
+
+### Fixed
+- 修复周期任务一次离线、API 无结果或写入冲突后进入 WorkManager 指数退避，导致第一次 6 小时能更新、后续长期不再按期更新的问题。
+- 修复 prepared A/B 槽应用失败后反复重放同一张坏图并跳过联网兜底；坏槽现在会清除文件、URL 与 fingerprint，再尝试备用槽。
+- 修复退避中的自动/手动任务被当作正在执行而永久阻塞后续周期，以及切换到周期模式后旧 Daily 闹钟仍额外触发一次的问题。
+
 ## [1.2.4] - 2026-07-12
 
 ### Changed
@@ -106,6 +117,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 | Version | Release Date | Key Features |
 |---------|-------------|--------------|
+| 1.2.5   | 2026-07-15  | 周期 ticker、失败槽淘汰、自动调度自愈与竞态修复 |
 | 1.2.4   | 2026-07-12  | 搜索竞速、TBIB、任务快照、相册权限、调度与发布安全修复 |
 | 1.2.3   | 2026-07-11  | Prepared queue、Tag 语义、动态路由、周期任务与 Lock-only 修复 |
 | 1.2.2   | 2026-06-13  | 网络兜底与独立锁屏去重 |

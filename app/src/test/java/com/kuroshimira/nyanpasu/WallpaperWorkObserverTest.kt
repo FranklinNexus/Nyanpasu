@@ -11,54 +11,28 @@ import org.junit.Test
 class WallpaperWorkObserverTest {
 
     @Test
-    fun dailyChainInfos_areMergedIntoAutoBusyState() {
+    fun allThreeAutoApplyQueues_areMergedIntoBusyState() {
         val alarm = WorkInfo(UUID.randomUUID(), WorkInfo.State.ENQUEUED, emptySet())
         val daily = WorkInfo(UUID.randomUUID(), WorkInfo.State.RUNNING, emptySet())
+        val periodic = WorkInfo(UUID.randomUUID(), WorkInfo.State.ENQUEUED, emptySet())
 
-        val merged = WallpaperWorkObserver.mergeAutoApplyInfos(listOf(alarm), listOf(daily))
+        val merged =
+            WallpaperWorkObserver.mergeAutoApplyInfos(
+                listOf(alarm),
+                listOf(daily),
+                listOf(periodic),
+            )
 
-        assertTrue(merged.map { it.id }.containsAll(listOf(alarm.id, daily.id)))
+        assertTrue(merged.map { it.id }.containsAll(listOf(alarm.id, daily.id, periodic.id)))
         assertTrue(WallpaperWorkNames.isApplyRunning(merged))
     }
 
     @Test
-    fun runningToEnqueued_finishesPeriodicRun() {
-        assertTrue(
-            WallpaperWorkObserver.isPeriodicRunFinishedTransition(
-                WorkInfo.State.RUNNING,
-                WorkInfo.State.ENQUEUED,
-            ),
-        )
-    }
+    fun enqueuedPeriodicApply_doesNotLockRefreshButton() {
+        val periodic = WorkInfo(UUID.randomUUID(), WorkInfo.State.ENQUEUED, emptySet())
 
-    @Test
-    fun initialEnqueued_doesNotFinishPeriodicRun() {
-        assertFalse(
-            WallpaperWorkObserver.isPeriodicRunFinishedTransition(
-                null,
-                WorkInfo.State.ENQUEUED,
-            ),
-        )
-    }
+        val merged = WallpaperWorkObserver.mergeAutoApplyInfos(emptyList(), emptyList(), listOf(periodic))
 
-    @Test
-    fun runningToTerminalState_isNotPeriodicCompletionSignal() {
-        assertFalse(
-            WallpaperWorkObserver.isPeriodicRunFinishedTransition(
-                WorkInfo.State.RUNNING,
-                WorkInfo.State.SUCCEEDED,
-            ),
-        )
-    }
-
-    @Test
-    fun periodicRetry_isNotReportedAsSuccessfulRun() {
-        assertFalse(
-            WallpaperWorkObserver.isPeriodicRunFinishedTransition(
-                WorkInfo.State.RUNNING,
-                WorkInfo.State.ENQUEUED,
-                runAttemptCount = 1,
-            ),
-        )
+        assertFalse(WallpaperWorkNames.isApplyRunning(merged))
     }
 }

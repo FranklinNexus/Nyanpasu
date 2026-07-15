@@ -16,6 +16,9 @@ object WallpaperWorkNames {
     /** Daily 闹钟触发的一次性自动 apply。 */
     const val APPLY_AUTO = "wallpaper_apply_auto"
 
+    /** 6/12/24 小时 ticker 投递的一次性 apply；失败重试不得污染周期时钟。 */
+    const val APPLY_PERIODIC = "wallpaper_apply_periodic"
+
     const val AUTO_PERIODIC = "AUTO_JOB"
 
     /** Daily 7:00 无精确闹钟时的 OneTime 链。 */
@@ -25,8 +28,12 @@ object WallpaperWorkNames {
     const val TAG_DUAL_COMPLEMENT = "DUAL_COMPLEMENT"
     /** 闹钟 / 一次性自动换壁纸任务 */
     const val TAG_AUTO_WALLPAPER = "AUTO_WALLPAPER"
-    /** WorkManager 周期自动换壁纸（勿与手动 Refresh 共用 cancelByTag） */
+    /** v1.2.4 及更早版本的周期 WallpaperWorker 标签，仅用于平滑迁移。 */
     const val TAG_AUTO_PERIODIC = "AUTO_WALLPAPER_PERIODIC"
+    /** 不联网、始终成功的 6/12/24 小时周期 ticker。 */
+    const val TAG_AUTO_PERIODIC_TICK = "AUTO_WALLPAPER_PERIODIC_TICK"
+    /** ticker 投递的实际自动换壁纸任务。 */
+    const val TAG_AUTO_PERIODIC_APPLY = "AUTO_WALLPAPER_PERIODIC_APPLY"
     /** Daily 7:00 WorkManager 链（无精确闹钟） */
     const val TAG_DAILY_CHAIN = "AUTO_WALLPAPER_DAILY_CHAIN"
 
@@ -48,6 +55,25 @@ object WallpaperWorkNames {
                 (it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.ENQUEUED)
         }
 
+    /** 排队或退避中的手动任务不能永久吞掉后续自动更新。 */
+    fun isManualApplyRunning(infos: List<WorkInfo>): Boolean =
+        infos.any {
+            it.tags.contains(TAG_MANUAL_REFRESH) && it.state == WorkInfo.State.RUNNING
+        }
+
+    fun isManualApplyBlockingAuto(
+        infos: List<WorkInfo>,
+        activeManualId: java.util.UUID?,
+        activeManualIsStale: Boolean,
+    ): Boolean =
+        infos.any {
+            it.tags.contains(TAG_MANUAL_REFRESH) &&
+                (it.state == WorkInfo.State.RUNNING ||
+                    (it.state == WorkInfo.State.ENQUEUED &&
+                        it.id == activeManualId &&
+                        !activeManualIsStale))
+        }
+
     fun isApplyUrgentActive(infos: List<WorkInfo>): Boolean =
         infos.any {
             it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.ENQUEUED
@@ -57,6 +83,6 @@ object WallpaperWorkNames {
     fun isApplyRunning(infos: List<WorkInfo>): Boolean =
         infos.any { it.state == WorkInfo.State.RUNNING }
 
-    fun isPeriodicApplyRunning(infos: List<WorkInfo>, excludeId: java.util.UUID? = null): Boolean =
+    fun isOtherApplyRunning(infos: List<WorkInfo>, excludeId: java.util.UUID? = null): Boolean =
         infos.any { it.id != excludeId && it.state == WorkInfo.State.RUNNING }
 }

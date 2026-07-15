@@ -105,8 +105,8 @@ class ScheduleUiController(
         }
     }
 
-    /** 从设置页返回：只升级 Daily 精确闹钟，不重置已排期的周期/链。 */
-    fun reconcileOnResume() {
+    /** 从设置页返回：修复丢失的任务；健康周期使用 UPDATE 保留原计时锚点。 */
+    suspend fun reconcileOnResume() {
         if (!binding.switchDaily.isChecked) return
         if (callbacks.homeState() == 0 && callbacks.lockState() == 0) {
             rescheduleIfEnabled()

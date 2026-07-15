@@ -40,13 +40,14 @@
 - **I5** prepared item 的 fingerprint 必须与实时设置完全一致
 - **I6** Lock 开启 ⇒ `lockOk` 必须为 true，Lock-only 也不能被默认成功值绕过
 - **I7** 从联动切到异色双图 ⇒ 清除相同 lock 文件，并下载第二张
-- **I8** 周期 Worker 普通失败 ⇒ 本轮结束但 PeriodicWork 保持可调度
+- **I8** 周期 ticker 只投递独立 apply 并始终成功；apply 的失败/退避不得改变 6/12/24 小时时钟
 - **I9** urgent / complement 的设置快照变化 ⇒ apply 前返回 superseded，不提交旧配置
+- **I10** prepared item 一旦解码或 apply 失败 ⇒ 文件、source URL 与 fingerprint 必须一起作废，再尝试下一槽
 
 ## 代码入口
 
 - 语义：`WallpaperTargetMode`
-- 编排：`WallpaperJobRunner` / `WallpaperWorker`
+- 编排：`AutoWallpaperTickWorker` / `WallpaperWorker` / `WallpaperJobRunner`
 - 不变量：`WallpaperPipeline`
 - Apply：`WallpaperApplier.applyForStates`
 - Prepared 消费：`PreparedWallpaperApplier`

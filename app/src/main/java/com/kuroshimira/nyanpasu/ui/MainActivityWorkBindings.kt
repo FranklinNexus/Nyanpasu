@@ -156,7 +156,6 @@ internal class MainActivityWorkBindings(
                 callbacks =
                     object : WallpaperWorkObserver.Callbacks {
                         override fun isFinishing(): Boolean = activity.isFinishing
-                        override fun onPeriodicWorkSucceeded() = preview().loadPreview()
                         override fun onPrefetchWorkSucceeded() {
                             if (refreshWork.manualRefreshInProgress ||
                                 refreshWork.isApplyWorkBusy() ||
