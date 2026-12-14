@@ -1,32 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Paper, ink, and surfaces -->
-    <color name="app_background">#FFF8F1</color>
-    <color name="card_surface">#FFFCF9</color>
-    <color name="preview_surface">#F4E7E2</color>
-    <color name="input_bg">#F6EBE6</color>
-    <color name="control_inactive">#F0E5E2</color>
-    <color name="text_primary">#3F2D36</color>
-    <color name="text_secondary">#6D525C</color>
-    <color name="text_hint">#705A64</color>
-    <color name="divider">#E9D9D7</color>
-    <color name="control_outline">#997C87</color>
+    <!-- Cream paper, porcelain surfaces, and warm neutral ink. -->
+    <color name="app_background">#FFFAF0</color>
+    <color name="card_surface">#FFFFFD</color>
+    <color name="preview_surface">#FFF0EA</color>
+    <color name="input_bg">#FFFAF5</color>
+    <color name="control_inactive">#F2EBE3</color>
+    <color name="text_primary">#493D37</color>
+    <color name="text_secondary">#6E6058</color>
+    <color name="text_hint">#78665C</color>
+    <color name="divider">#EADFD5</color>
+    <color name="control_outline">#8C7B71</color>
 
-    <!-- Berry actions and two distinct wallpaper groups -->
-    <color name="theme_primary">#91435C</color>
-    <color name="on_primary">#FFF9F7</color>
-    <color name="theme_secondary">#446376</color>
-    <color name="on_secondary">#F5FAFD</color>
-    <color name="brand_pink">#F3C0CA</color>
-    <color name="brand_blue">#BDD7E5</color>
-    <color name="button_on_text">#482F3C</color>
-    <color name="icon_ripple">#2691435C</color>
+    <!-- Use petals for broad fills; darker ink for links and slender controls. -->
+    <color name="brand_pink">#FFD2D7</color>
+    <color name="brand_blush">#FFE7EB</color>
+    <color name="rose_control">#B76771</color>
+    <color name="action_ink">#7E5A52</color>
+    <color name="button_on_text">@color/text_primary</color>
+    <color name="icon_ripple">#247E5A52</color>
+    <color name="navigation_bar">@color/text_primary</color>
 
-    <!-- Constant contrast over artwork of any color -->
-    <color name="preview_scrim">#D9362630</color>
+    <!-- Keep preview text readable over both pale and dark images. -->
+    <color name="preview_scrim">#DB413730</color>
     <color name="on_overlay">#FFFFFF</color>
 
-    <!-- Mascot confetti -->
-    <color name="peach_accent">#EDB487</color>
-    <color name="lavender_accent">#B7A1C8</color>
+    <color name="peach_accent">#FFBEAD</color>
+    <color name="confetti_rose">#E995A0</color>
 </resources>

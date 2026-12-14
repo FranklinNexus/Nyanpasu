@@ -1,180 +1,180 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string-array name="mascot_quotes">
-        <item>喵帕斯～ ( ´ ▽ ` )ﾉ</item>
-        <item>早呀，睡醒啦？</item>
-        <item>欢迎回来。</item>
-        <item>呀，是你呀。</item>
-        <item>晚上好，月亮也来啦。</item>
-        <item>今天辛苦啦。</item>
-        <item>早安，伸个懒腰。</item>
-        <item>午安呀。</item>
-        <item>嘟嘟噜～♪</item>
-        <item>呜咕。</item>
-        <item>啊呜……</item>
-        <item>妮啪～☆</item>
-        <item>嗷呜！</item>
-        <item>哇，吓了一小跳。</item>
-        <item>哈呜～</item>
-        <item>蹦蹦，跳跳。</item>
-        <item>萌萌心动！</item>
-        <item>嘿嘿，被发现了。</item>
-        <item>有点期待呢。</item>
-        <item>咦——</item>
-        <item>啾！</item>
-        <item>嗯？你叫我？</item>
-        <item>喵呜～ (=^･ω･^=)</item>
-        <item>汪！今天客串一下。</item>
-        <item>回头见呀。</item>
-        <item>Poi？</item>
-        <item>就是这样喵。</item>
-        <item>是这样呀。</item>
-        <item>哎呀哎呀。</item>
-        <item>嗯嗯！</item>
-        <item>啵哟～</item>
-        <item>妮可妮可妮～</item>
-        <item>开心的事就是开心呀。</item>
-        <item>米饭也是配菜！</item>
-        <item>我很好奇！</item>
-        <item>安全上垒！</item>
-        <item>蒂莫蒂，蒂莫蒂～</item>
-        <item>香肠面包还有吗？</item>
-        <item>欢迎加入秘密结社毛毯。</item>
-        <item>爆裂魔法，准备！</item>
-        <item>今天的幸运女神是谁呢？</item>
-        <item>这里是和真。</item>
+        <item>Nyanpasu! (=^･ω･^=)</item>
+        <item>Morning, sleepyhead.</item>
+        <item>Welcome back.</item>
+        <item>Oh, it’s you!</item>
+        <item>The moon is up. Evening!</item>
+        <item>Long day? Have a seat.</item>
+        <item>Morning! Big stretch.</item>
+        <item>Afternoon, sunshine.</item>
+        <item>Tu-tu-ruu ♪</item>
+        <item>Uguu.</item>
+        <item>Awooo…</item>
+        <item>Nipah ☆</item>
+        <item>Aroo!</item>
+        <item>Oh! You startled me.</item>
+        <item>Hauu…</item>
+        <item>Hop, skip, hop.</item>
+        <item>My heart did a little flip.</item>
+        <item>Hehe, you spotted me.</item>
+        <item>Ooh, I’ve been waiting for this.</item>
+        <item>Hmm?</item>
+        <item>Chirp!</item>
+        <item>Did you call?</item>
+        <item>Mrrrow. (=^･ω･^=)</item>
+        <item>Woof! Just visiting.</item>
+        <item>See you in a bit.</item>
+        <item>Poi?</item>
+        <item>That’s the way, meow.</item>
+        <item>Oh, I see.</item>
+        <item>Oh my, oh my.</item>
+        <item>Mm-hmm!</item>
+        <item>Poyo!</item>
+        <item>Nico Nico Nii!</item>
+        <item>Fun things are fun.</item>
+        <item>Rice is a side dish, too!</item>
+        <item>Now I’m curious!</item>
+        <item>Safe at home!</item>
+        <item>Timotei, Timotei…</item>
+        <item>Any sausage buns left?</item>
+        <item>Welcome to the Secret Blanket Society.</item>
+        <item>Explosion spell, ready!</item>
+        <item>Who gets the lucky roll today?</item>
+        <item>Kazuma here.</item>
         <item>El Psy Kongroo.</item>
-        <item>欢迎来到未来道具研究所。</item>
-        <item>嘘，这是个秘密。</item>
-        <item>一切都在计划之中。</item>
-        <item>今晚的月色真美。</item>
-        <item>樱花又开了。</item>
-        <item>面码，找到你了！</item>
-        <item>团子，团子，团子大家族♪</item>
-        <item>今天也要穿喜欢的袜子。</item>
-        <item>简单一点也可爱。</item>
-        <item>眼镜也很可爱呀。</item>
-        <item>今天是双马尾日。</item>
-        <item>哔哔噜哔噜哔噜哔哔噜哔～</item>
-        <item>抬头看看，云在散步。</item>
-        <item>别迷路啦。</item>
-        <item>我们都喜欢玲音。</item>
-        <item>此时，此刻。</item>
-        <item>绝望啦……一小下。</item>
-        <item>妖精先生，点心来啦。</item>
-        <item>我是一块面包。</item>
-        <item>战车，前进！</item>
-        <item>银古刚刚路过。</item>
-        <item>要坐一趟奇巧出租车吗？</item>
-        <item>映像研今天也开工。</item>
-        <item>来一局乒乓吧。</item>
-        <item>凸守，登场！</item>
-        <item>邪王真眼，启动！</item>
-        <item>是爱呀。</item>
-        <item>闪闪发亮，怦怦心动。</item>
-        <item>真是不可思议！</item>
-        <item>好想抱回家。</item>
-        <item>没问题，没问题。</item>
-        <item>今天会抽到哪张呢？</item>
-        <item>可爱暴击！</item>
-        <item>恭喜升了一级。</item>
-        <item>在这里存个档吧。</item>
-        <item>听，是首领的出场曲。</item>
-        <item>复活点见。</item>
-        <item>打得漂亮！</item>
-        <item>走这边，小队集合。</item>
-        <item>赞美太阳！</item>
-        <item>再来一局？</item>
-        <item>嘿，你终于醒啦。</item>
-        <item>博士，醒了吗？</item>
-        <item>旅行者，去哪儿呀？</item>
-        <item>舰长，早。</item>
-        <item>老师，欢迎回来。</item>
-        <item>制作人，今天排什么歌？</item>
-        <item>指挥官，点心时间到。</item>
-        <item>希望今天没有小虫子。</item>
-        <item>快乐正在编译。</item>
-        <item>把梦想推上去吧。</item>
-        <item>404：没找到烦恼。</item>
-        <item>三明治里要夹什么？</item>
-        <item>你好，世界。</item>
-        <item>抱抱快要溢出啦。</item>
-        <item>写一行，歇一会儿。</item>
-        <item>418：我是一只茶壶。</item>
-        <item>把快乐设成常量。</item>
-        <item>拍拍你。</item>
-        <item>你也听得懂喵语？</item>
-        <item>可爱电量，满格。</item>
-        <item>盯——</item>
-        <item>轻轻碰一下。</item>
-        <item>呼噜……睡着啦。</item>
-        <item>嗯，点点头。</item>
-        <item>嘿嘿，有点害羞。</item>
-        <item>啾～</item>
-        <item>原地转一圈。</item>
-        <item>给你打打气！</item>
-        <item>好，出发。</item>
-        <item>好耶！</item>
-        <item>真的吗？</item>
-        <item>好啦，慢慢来。</item>
-        <item>那可不行哟。</item>
-        <item>给，接住。</item>
-        <item>嗨，挥挥手。</item>
-        <item>把小星星分你一颗。</item>
-        <item>摇摇尾巴。</item>
-        <item>忍不住笑了。</item>
-        <item>眼睛亮起来了。</item>
-        <item>眯一会儿。</item>
-        <item>呼，松一口气。</item>
-        <item>握拳，准备好了。</item>
-        <item>记得喝口水。</item>
-        <item>饭煮好啦。</item>
-        <item>到追番的时间了。</item>
-        <item>歇一小会儿吗？</item>
-        <item>吃过饭了吗？</item>
-        <item>起来伸个懒腰吧。</item>
-        <item>梦也在慢慢编译。</item>
-        <item>现实里的小问题，明天再修。</item>
-        <item>今天一路绿灯。</item>
-        <item>把好心情存起来。</item>
-        <item>喂喂，听得见吗？</item>
-        <item>快乐正在运行。</item>
-        <item>你在这儿呀。</item>
-        <item>来比谁先眨眼。</item>
-        <item>陪我坐一会儿吧。</item>
-        <item>你也要记得充电。</item>
-        <item>记得歇一歇。</item>
-        <item>见到你真好。</item>
-        <item>分你一点好运气。</item>
-        <item>慢一点也没关系。</item>
-        <item>一步一步来呀。</item>
-        <item>我给你加油。</item>
-        <item>扭呀扭～</item>
-        <item>软乎乎的。</item>
-        <item>喵呜，困了。</item>
-        <item>呼噜呼噜。</item>
-        <item>快看快看。</item>
-        <item>哎呀～</item>
-        <item>真拿你没办法。</item>
-        <item>那么，接下来……</item>
-        <item>那个，嗯……</item>
-        <item>我跟你说呀。</item>
-        <item>欸，你听。</item>
-        <item>喂喂～</item>
-        <item>那就回见啦。</item>
-        <item>下次再见呀。</item>
-        <item>晚安，好梦。</item>
-        <item>我开动啦。</item>
-        <item>多谢款待。</item>
-        <item>我回来啦。</item>
-        <item>出门一路顺风。</item>
-        <item>有一朵云很像猫耳朵。</item>
-        <item>窗边晒着一小块太阳。</item>
-        <item>这一角，留给你喜欢的颜色。</item>
-        <item>今天的小鱼干，分你一半。</item>
-        <item>猜猜我把星星藏哪儿了。</item>
-        <item>我在画框旁边陪你。</item>
-        <item>风把花瓣吹过来了。</item>
-        <item>月亮也爱看插画。</item>
+        <item>Welcome to the Future Gadget Lab.</item>
+        <item>Shh. Our little secret.</item>
+        <item>Just as planned.</item>
+        <item>The moon looks lovely tonight.</item>
+        <item>The cherry trees are in bloom.</item>
+        <item>Found you, Menma!</item>
+        <item>Dango, dango, one big family ♪</item>
+        <item>It’s a favorite-socks kind of day.</item>
+        <item>Simple can be cute.</item>
+        <item>Those glasses suit you.</item>
+        <item>Twin tails today!</item>
+        <item>Pipiru piru piru pipiru pi!</item>
+        <item>Look up. The clouds are out for a stroll.</item>
+        <item>Stay close. It’s easy to get lost.</item>
+        <item>We all love Lain.</item>
+        <item>Right here, right now.</item>
+        <item>A tiny moment of despair…</item>
+        <item>Snack time, little fairies.</item>
+        <item>I’m a loaf of bread.</item>
+        <item>Panzer, forward!</item>
+        <item>Ginko just passed by.</item>
+        <item>Need an Odd Taxi?</item>
+        <item>Eizouken is back at work.</item>
+        <item>Up for ping-pong?</item>
+        <item>Dekomori has arrived!</item>
+        <item>Wicked Eye, awaken!</item>
+        <item>That’s love.</item>
+        <item>Sparkle, sparkle. Ba-dum!</item>
+        <item>Would you look at that!</item>
+        <item>Can we take it home?</item>
+        <item>All good, all good.</item>
+        <item>Which one will we draw today?</item>
+        <item>Critical hit: cuteness!</item>
+        <item>You leveled up!</item>
+        <item>A good spot to save.</item>
+        <item>Hear that? Boss music.</item>
+        <item>See you at the respawn point.</item>
+        <item>Nice play!</item>
+        <item>Party, this way!</item>
+        <item>Praise the sun!</item>
+        <item>One more round?</item>
+        <item>Hey, you’re finally awake.</item>
+        <item>Doctor, are you awake?</item>
+        <item>Where to, Traveler?</item>
+        <item>Morning, Captain.</item>
+        <item>Welcome back, Sensei.</item>
+        <item>What’s on the set list, Producer?</item>
+        <item>Snack time, Commander.</item>
+        <item>Hope today is bug-free.</item>
+        <item>Compiling happiness…</item>
+        <item>Time to push that dream.</item>
+        <item>404: worries not found.</item>
+        <item>What goes in your sandwich?</item>
+        <item>Hello, world.</item>
+        <item>Hug buffer overflowing.</item>
+        <item>Write a line, take a break.</item>
+        <item>418: I’m a teapot.</item>
+        <item>Let joy be a constant.</item>
+        <item>A little pat for you.</item>
+        <item>You speak cat, too?</item>
+        <item>Cuteness fully charged.</item>
+        <item>Staring…</item>
+        <item>Boop.</item>
+        <item>Purr… zzz.</item>
+        <item>Nod, nod.</item>
+        <item>Hehe. I’m a little shy.</item>
+        <item>Peep!</item>
+        <item>Time for a twirl.</item>
+        <item>Rooting for you!</item>
+        <item>Off we go.</item>
+        <item>Yay!</item>
+        <item>Really?</item>
+        <item>Take your time.</item>
+        <item>Oh, you rascal.</item>
+        <item>Here, catch!</item>
+        <item>A little wave for you.</item>
+        <item>A tiny star, just for you.</item>
+        <item>Tail swish.</item>
+        <item>I can’t help smiling.</item>
+        <item>Ooh, shiny.</item>
+        <item>Time for a catnap.</item>
+        <item>Phew.</item>
+        <item>Paws up. Ready!</item>
+        <item>Remember to drink some water.</item>
+        <item>The rice is ready.</item>
+        <item>Time for an episode.</item>
+        <item>Tiny break?</item>
+        <item>Had lunch yet?</item>
+        <item>Stand up for a stretch?</item>
+        <item>Still compiling dreams.</item>
+        <item>Tomorrow is for bug fixes.</item>
+        <item>All green lights today.</item>
+        <item>Save a little joy for later.</item>
+        <item>Hello? Can you hear me?</item>
+        <item>Happiness is up and running.</item>
+        <item>There you are.</item>
+        <item>First to blink loses.</item>
+        <item>Sit with me for a bit?</item>
+        <item>Remember to recharge, too.</item>
+        <item>Time for a breather.</item>
+        <item>Good to see you.</item>
+        <item>A pinch of luck for you.</item>
+        <item>Slow is fine.</item>
+        <item>One step at a time.</item>
+        <item>I’m cheering for you.</item>
+        <item>Wiggle, wiggle.</item>
+        <item>So soft.</item>
+        <item>Sleepy little meow.</item>
+        <item>Purr, purr.</item>
+        <item>Look over here!</item>
+        <item>Oh my.</item>
+        <item>What am I going to do with you?</item>
+        <item>And next…</item>
+        <item>Well, um…</item>
+        <item>Guess what.</item>
+        <item>Psst, listen.</item>
+        <item>Hellooo.</item>
+        <item>See you around.</item>
+        <item>Until next time.</item>
+        <item>Sweet dreams.</item>
+        <item>Time to dig in!</item>
+        <item>Thanks for the meal.</item>
+        <item>I’m home!</item>
+        <item>Have a good trip.</item>
+        <item>That cloud has cat ears.</item>
+        <item>A patch of sun by the window.</item>
+        <item>This corner is for your favorite color.</item>
+        <item>Half my fish treat is yours.</item>
+        <item>Guess where I hid the star.</item>
+        <item>I’ll sit beside the frame.</item>
+        <item>The breeze brought us a petal.</item>
+        <item>Even the moon likes a good drawing.</item>
     </string-array>
 </resources>

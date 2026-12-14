@@ -133,6 +133,7 @@
                 android:layout_gravity="top|center_horizontal"
                 android:layout_marginTop="16dp"
                 android:background="@drawable/bg_glass_tag"
+                android:drawablePadding="4dp"
                 android:paddingHorizontal="16dp"
                 android:paddingVertical="6dp"
                 android:text="@string/indicator_home"
@@ -148,7 +149,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="center"
-                android:indeterminateTint="@color/theme_primary"
+                android:indeterminateTint="@color/rose_control"
                 android:visibility="gone"/>
         </FrameLayout>
     </androidx.cardview.widget.CardView>
@@ -178,6 +179,7 @@
             android:layout_width="wrap_content"
             android:layout_height="48dp"
             android:text="@string/btn_home"
+            android:textAllCaps="false"
             android:contentDescription="@string/accessibility_home_btn"
             android:textSize="12sp"
             app:cornerRadius="18dp"
@@ -189,6 +191,7 @@
             android:layout_width="wrap_content"
             android:layout_height="48dp"
             android:text="@string/btn_lock"
+            android:textAllCaps="false"
             android:contentDescription="@string/accessibility_lock_btn"
             android:textSize="12sp"
             app:cornerRadius="18dp"
@@ -238,15 +241,16 @@
                 android:layout_marginBottom="4dp">
                 <TextView
                     android:id="@+id/tvScheduleInfo"
-                    android:layout_width="wrap_content"
-                    android:layout_height="48dp"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
                     android:text="@string/schedule_default_label"
                     android:gravity="center_vertical"
                     android:textColor="@color/text_secondary"
                     android:textSize="13sp"
                     android:background="?attr/selectableItemBackground"
                     android:paddingHorizontal="8dp"/>
-                <Space android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"/>
                 <com.google.android.material.switchmaterial.SwitchMaterial
                     android:id="@+id/switchDaily"
                     android:layout_width="wrap_content"
@@ -316,8 +320,8 @@
                 android:contentDescription="@string/accessibility_style"
                 android:max="100"
                 android:progress="0"
-                android:progressTint="@color/theme_primary"
-                android:thumbTint="@color/theme_primary"
+                android:progressTint="@color/rose_control"
+                android:thumbTint="@color/rose_control"
                 android:layout_marginBottom="0dp"/>
                 
             <TextView
@@ -325,7 +329,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center"
-                tools:text="造型不限 · 50/100"
+                tools:text="Any build · 50/100"
                 android:textSize="12sp"
                 android:textColor="@color/text_secondary"
                 android:layout_marginBottom="8dp"/>
@@ -380,6 +384,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="52dp"
                 android:text="@string/btn_refresh"
+                android:textAllCaps="false"
                 android:textColor="@color/cta_text"
                 android:textStyle="bold"
                 app:backgroundTint="@color/cta_background"

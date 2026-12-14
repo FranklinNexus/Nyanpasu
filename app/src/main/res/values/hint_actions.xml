@@ -1,0 +1,4 @@
+<resources>
+    <string name="hint_dialog_ok">OK</string>
+    <string name="hint_past_detail">Refresh to see the latest result.</string>
+</resources>

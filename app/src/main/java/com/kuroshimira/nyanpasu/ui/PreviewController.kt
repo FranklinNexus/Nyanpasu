@@ -251,14 +251,12 @@ class PreviewController(
             return
         }
         binding.tvViewIndicator.visibility = View.VISIBLE
-        val pinkColor = ColorStateList.valueOf(activity.getColor(R.color.brand_pink))
-        val blueColor = ColorStateList.valueOf(activity.getColor(R.color.brand_blue))
-        if (state.isPreviewingHome) {
-            binding.tvViewIndicator.text = activity.getString(R.string.indicator_home)
-            binding.tvViewIndicator.backgroundTintList = if (state.homeState == 2) blueColor else pinkColor
-        } else {
-            binding.tvViewIndicator.text = activity.getString(R.string.indicator_lock)
-            binding.tvViewIndicator.backgroundTintList = if (state.lockState == 2) blueColor else pinkColor
+        val home = state.isPreviewingHome
+        val group = WallpaperGroupStyle.forState(if (home) state.homeState else state.lockState)
+        binding.tvViewIndicator.apply {
+            setText(if (home) R.string.indicator_home else R.string.indicator_lock)
+            backgroundTintList = ColorStateList.valueOf(activity.getColor(group.fill))
+            setCompoundDrawablesRelativeWithIntrinsicBounds(group.mark, 0, 0, 0)
         }
     }
 

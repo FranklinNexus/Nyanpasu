@@ -117,8 +117,8 @@ class MascotController(
         val container = binding.confettiContainer
         val colors = listOf(
             R.color.brand_pink,
-            R.color.brand_blue,
-            R.color.lavender_accent,
+            R.color.brand_blush,
+            R.color.confetti_rose,
             R.color.peach_accent,
         ).map(activity::getColor)
         container.post {

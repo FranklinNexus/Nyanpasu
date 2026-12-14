@@ -1,202 +1,202 @@
 <resources>
     <!-- App Identity -->
-    <string name="app_name">喵帕斯</string>
-    <string name="app_title">喵帕斯壁纸</string>
-    <string name="app_subtitle">陪你挑一张壁纸</string>
+    <string name="app_name">Nyanpasu</string>
+    <string name="app_title">Nyanpasu</string>
+    <string name="app_subtitle">A little wallpaper nook</string>
     
     <!-- Main Screen -->
-    <string name="mascot_description">喵帕斯头像</string>
-    <string name="wallpaper_preview">壁纸预览</string>
-    <string name="no_wallpaper_yet">还没有壁纸</string>
+    <string name="mascot_description">Nyanpasu mascot</string>
+    <string name="wallpaper_preview">Wallpaper preview</string>
+    <string name="no_wallpaper_yet">No wallpaper yet</string>
     
     <!-- Buttons -->
-    <string name="btn_refresh">换一张</string>
-    <string name="btn_undo">恢复上一张</string>
-    <string name="btn_save">保存到相册</string>
-    <string name="btn_home">主屏</string>
-    <string name="btn_lock">锁屏</string>
+    <string name="btn_refresh">Refresh</string>
+    <string name="btn_undo">Restore previous wallpaper</string>
+    <string name="btn_save">Save to gallery</string>
+    <string name="btn_home">Home</string>
+    <string name="btn_lock">Lock</string>
     
     <!-- Mode Selector -->
-    <string name="mode_label">模式</string>
-    <string name="mode_pure">清新</string>
-    <string name="mode_mix">混合</string>
-    <string name="mode_nsfw">成人</string>
-    <string name="style_small">造型偏纤细</string>
-    <string name="style_neutral">造型不限</string>
-    <string name="style_large">造型偏丰盈</string>
+    <string name="mode_label">Mode</string>
+    <string name="mode_pure">Pure</string>
+    <string name="mode_mix">Mix</string>
+    <string name="mode_nsfw">Adult</string>
+    <string name="style_small">Slender build</string>
+    <string name="style_neutral">Any build</string>
+    <string name="style_large">Fuller build</string>
     <string name="artwork_preferences">%1$s · %2$d/100</string>
     
     <!-- View Indicators -->
-    <string name="indicator_home">主屏预览</string>
-    <string name="indicator_lock">锁屏预览</string>
+    <string name="indicator_home">Home preview</string>
+    <string name="indicator_lock">Lock preview</string>
     
     <!-- Settings -->
-    <string name="settings_title">设置</string>
-    <string name="auto_update_title">自动换图</string>
-    <string name="schedule_label">自动换图</string>
-    <string name="schedule_daily_7am">每天 07:00</string>
-    <string name="schedule_6h">每 6 小时</string>
-    <string name="schedule_12h">每 12 小时</string>
-    <string name="schedule_24h">每 24 小时</string>
-    <string name="schedule_dialog_title">换图时间</string>
-    <string name="schedule_with_receipt">%1$s\n上次：%2$s · %3$s</string>
-    <string name="auto_result_updated">已换新图</string>
-    <string name="auto_result_partial">仅部分屏幕已更新</string>
-    <string name="auto_result_offline">未联网，保留原壁纸</string>
-    <string name="auto_result_no_match">未找到符合条件的新图</string>
-    <string name="auto_result_timeout">图源响应超时</string>
-    <string name="auto_result_download">图片下载失败</string>
-    <string name="auto_result_failed">换图失败</string>
-    <string name="schedule_auto_label">自动换图 · %1$s ▾</string>
-    <string name="schedule_off_label">自动换图已关 · %1$s ▾</string>
-    <string name="schedule_default_label">自动换图已关 · 每天 07:00 ▾</string>
+    <string name="settings_title">Settings</string>
+    <string name="auto_update_title">Auto-refresh</string>
+    <string name="schedule_label">Auto-refresh</string>
+    <string name="schedule_daily_7am">Daily at 07:00</string>
+    <string name="schedule_6h">Every 6 hours</string>
+    <string name="schedule_12h">Every 12 hours</string>
+    <string name="schedule_24h">Every 24 hours</string>
+    <string name="schedule_dialog_title">Refresh schedule</string>
+    <string name="schedule_with_receipt">%1$s\nLast run: %2$s · %3$s</string>
+    <string name="auto_result_updated">Updated</string>
+    <string name="auto_result_partial">One screen updated</string>
+    <string name="auto_result_offline">Offline</string>
+    <string name="auto_result_no_match">No new match</string>
+    <string name="auto_result_timeout">Source timed out</string>
+    <string name="auto_result_download">Download failed</string>
+    <string name="auto_result_failed">Refresh failed</string>
+    <string name="schedule_auto_label">Auto on · %1$s ▾</string>
+    <string name="schedule_off_label">Auto off · %1$s ▾</string>
+    <string name="schedule_default_label">Auto off · Daily at 07:00 ▾</string>
     
     <!-- Tag Input -->
-    <string name="tag_hint">添加标签</string>
-    <string name="tag_strict_mode">必须匹配</string>
-    <string name="tag_soft_mode">优先匹配</string>
+    <string name="tag_hint">Add a tag</string>
+    <string name="tag_strict_mode">Required</string>
+    <string name="tag_soft_mode">Preferred</string>
     
     <!-- Status Messages -->
-    <string name="status_waiting">等待换图…</string>
-    <string name="status_downloading">正在下载…</string>
-    <string name="status_success">壁纸已更新</string>
-    <string name="status_error">壁纸未更新</string>
-    <string name="status_refilling">正在准备新图…</string>
-    <string name="status_summoning">正在找图…</string>
-    <string name="status_searching">正在找图…</string>
-    <string name="status_quick_preview">新图预览</string>
-    <string name="status_quick_preview_home">主屏已更新</string>
-    <string name="status_quick_preview_lock">锁屏已更新</string>
-    <string name="status_processing">正在处理图片…</string>
-    <string name="status_applying">正在设置壁纸…</string>
-    <string name="status_saving">正在保存…</string>
-    <string name="status_auto_updating">正在自动换图…</string>
-    <string name="status_cooling_down">请稍等片刻</string>
-    <string name="status_target_waiting_for_preview">先点「换一张」获取壁纸</string>
+    <string name="status_waiting">Waiting…</string>
+    <string name="status_downloading">Downloading…</string>
+    <string name="status_success">Wallpaper updated</string>
+    <string name="status_error">Wallpaper unchanged</string>
+    <string name="status_refilling">Preparing wallpapers…</string>
+    <string name="status_summoning">Finding a wallpaper…</string>
+    <string name="status_searching">Finding a wallpaper…</string>
+    <string name="status_quick_preview">Quick preview</string>
+    <string name="status_quick_preview_home">Home updated</string>
+    <string name="status_quick_preview_lock">Lock updated</string>
+    <string name="status_processing">Processing image…</string>
+    <string name="status_applying">Setting wallpaper…</string>
+    <string name="status_saving">Saving…</string>
+    <string name="status_auto_updating">Refreshing…</string>
+    <string name="status_cooling_down">One moment…</string>
+    <string name="status_target_waiting_for_preview">Tap Refresh to get a wallpaper</string>
     
     <!-- Wallpaper Update Messages -->
-    <string name="wallpaper_updated_home">主屏已更新</string>
-    <string name="wallpaper_updated_lock">锁屏已更新</string>
-    <string name="wallpaper_updated_both">主屏与锁屏已更新</string>
-    <string name="wallpaper_restored">已恢复上一张壁纸</string>
-    <string name="wallpaper_saved">壁纸已保存到相册</string>
+    <string name="wallpaper_updated_home">Home updated</string>
+    <string name="wallpaper_updated_lock">Lock updated</string>
+    <string name="wallpaper_updated_both">Home and Lock updated</string>
+    <string name="wallpaper_restored">Previous wallpaper restored</string>
+    <string name="wallpaper_saved">Saved to gallery</string>
     
     <!-- Toasts &amp; dialogs -->
-    <string name="toast_auto_need_target">先选择主屏或锁屏，再开启自动换图。</string>
-    <string name="toast_alarm_fallback">精确闹钟未开启，将在每天 07:00 左右换图。</string>
-    <string name="toast_exact_alarm_request">如需每天 07:00 准时换图，请在系统设置中允许「闹钟与提醒」。</string>
-    <string name="oem_background_guide_title">允许后台换图</string>
-    <string name="oem_background_guide_message">华为或荣耀手机：在应用的电池设置里允许后台活动，并在「应用启动管理」中允许自动启动、关联启动和后台运行。\n\n按小时间隔换图时，系统可能会稍有延迟。</string>
-    <string name="oem_background_guide_open_settings">打开应用设置</string>
-    <string name="oem_background_guide_later">知道了</string>
-    <string name="status_dual_fetching">正在找锁屏图…</string>
-    <string name="status_dual_in_progress">正在获取锁屏图…</string>
-    <string name="status_dual_need_refresh">点「换一张」获取锁屏图</string>
-    <string name="toast_wallpaper_applied">壁纸已更新</string>
-    <string name="toast_download_failed">请检查网络和壁纸权限；若只有锁屏未更新，可试着关闭杂志锁屏。</string>
-    <string name="toast_strict_mode">标签设为必须匹配</string>
-    <string name="toast_soft_mode">标签设为优先匹配</string>
-    <string name="toast_tag_limit">最多可添加 12 个标签。</string>
-    <string name="toast_tag_too_long">每个标签最多 80 个字符。</string>
-    <string name="toast_history_missing">上一张壁纸的文件已丢失。</string>
-    <string name="toast_history_empty">还没有可恢复的壁纸。</string>
-    <string name="toast_undo_apply_failed">已找回上一张壁纸，但系统未应用。请检查壁纸权限。</string>
-    <string name="toast_nothing_to_save">还没有可保存的壁纸，先点「换一张」。</string>
-    <string name="toast_save_permission">保存到相册需要存储权限。</string>
-    <string name="toast_save_failed">保存失败，请检查剩余空间后重试。</string>
-    <string name="toast_target_updated">%1$s已更新</string>
-    <string name="toast_target_apply_failed">%1$s未更新。请检查壁纸权限或杂志锁屏设置。</string>
-    <string name="toast_target_wallpaper_applied">%1$s已更新</string>
-    <string name="toast_target_set_failed">%1$s未更新。请检查系统是否允许更换壁纸。</string>
-    <string name="toast_storage_granted">已获存储权限，可以保存到相册了。</string>
-    <string name="toast_storage_denied">缺少存储权限，暂时不能保存到相册。</string>
-    <string name="toast_notification_denied">通知已关闭，自动换图后不会提醒。</string>
-    <string name="target_home">主屏</string>
-    <string name="target_lock">锁屏</string>
+    <string name="toast_auto_need_target">Choose Home or Lock to use auto-refresh.</string>
+    <string name="toast_alarm_fallback">Daily refresh will run around 07:00.</string>
+    <string name="toast_exact_alarm_request">For a 07:00 refresh, allow Alarms &amp; reminders in Settings.</string>
+    <string name="oem_background_guide_title">Background refresh</string>
+    <string name="oem_background_guide_message">On Huawei or Honor, allow background activity in the app’s battery settings. Under App launch, allow auto-launch, secondary launch and background activity.\n\nThe system may delay interval refreshes.</string>
+    <string name="oem_background_guide_open_settings">App settings</string>
+    <string name="oem_background_guide_later">Got it</string>
+    <string name="status_dual_fetching">Finding a Lock wallpaper…</string>
+    <string name="status_dual_in_progress">Loading Lock wallpaper…</string>
+    <string name="status_dual_need_refresh">Tap Refresh for a Lock wallpaper</string>
+    <string name="toast_wallpaper_applied">Wallpaper updated</string>
+    <string name="toast_download_failed">Check your connection and wallpaper permissions. If only Lock failed, check Magazine Unlock.</string>
+    <string name="toast_strict_mode">Tag required</string>
+    <string name="toast_soft_mode">Tag preferred</string>
+    <string name="toast_tag_limit">You can add up to 12 tags.</string>
+    <string name="toast_tag_too_long">Tags can be up to 80 characters.</string>
+    <string name="toast_history_missing">The previous wallpaper file is missing.</string>
+    <string name="toast_history_empty">No previous wallpaper to restore.</string>
+    <string name="toast_undo_apply_failed">Restore failed. Check wallpaper permissions.</string>
+    <string name="toast_nothing_to_save">Tap Refresh to get a wallpaper to save.</string>
+    <string name="toast_save_permission">Allow storage access to save to your gallery.</string>
+    <string name="toast_save_failed">Check your free space and try saving again.</string>
+    <string name="toast_target_updated">%1$s updated</string>
+    <string name="toast_target_apply_failed">%1$s unchanged. Check wallpaper permissions or Magazine Unlock.</string>
+    <string name="toast_target_wallpaper_applied">%1$s updated</string>
+    <string name="toast_target_set_failed">%1$s unchanged. Check wallpaper permissions.</string>
+    <string name="toast_storage_granted">Storage access granted. You can now save to your gallery.</string>
+    <string name="toast_storage_denied">Gallery saves need storage access.</string>
+    <string name="toast_notification_denied">Refresh notifications are off.</string>
+    <string name="target_home">Home</string>
+    <string name="target_lock">Lock</string>
     
     <!-- Mascot Responses -->
-    <string name="mascot_greeting">喵帕斯～你来啦。</string>
-    <string name="mascot_safe_mode">今天来点清新的。</string>
-    <string name="mascot_mix_mode">混合口味，换着看～</string>
-    <string name="mascot_nsfw_mode">成人模式，收到了。</string>
+    <string name="mascot_greeting">Nyanpasu! There you are.</string>
+    <string name="mascot_safe_mode">Something sweet today.</string>
+    <string name="mascot_mix_mode">A little of everything.</string>
+    <string name="mascot_nsfw_mode">Adult mode it is.</string>
     
     <!-- Welcome Dialog -->
-    <string name="welcome_title">欢迎来喵帕斯</string>
-    <string name="welcome_message">点「主屏」或「锁屏」选择换图位置，再点「换一张」。\n\n再点屏幕按钮可切换粉组、蓝组或关闭。同组共用一张，不同组各用一张；点预览图可切换查看。\n\n悄悄说，连点我的头像 10 次，有个小彩蛋。</string>
-    <string name="welcome_btn_start">开始挑图</string>
+    <string name="welcome_title">Welcome to Nyanpasu</string>
+    <string name="welcome_message">Choose Home or Lock, then tap Refresh.\n\nTap either button to cycle through heart, star and off. Matching symbols share a wallpaper; different symbols get one each. Tap the preview to switch screens.\n\nPsst… tap my portrait 10 times for a surprise.</string>
+    <string name="welcome_btn_start">Get started</string>
 
     <!-- Developer Dialog -->
-    <string name="developer_title">被你发现了！</string>
-    <string name="portrait_art_credit">备用插画：<a href="https://www.peppercarrot.com/en/artworks/artworks.html">Pepper&amp;Carrot © David Revoy</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></string>
-    <string name="developer_message">喵帕斯～我是 KuroshiMira。\n谢谢你来找我，也谢谢你给这些插画留了一块屏幕。\n\n喵帕斯 · %1$s</string>
-    <string name="developer_btn_blog">作者博客</string>
-    <string name="developer_btn_contact">联系作者</string>
+    <string name="developer_title">You found me!</string>
+    <string name="portrait_art_credit">Backup art: <a href="https://www.peppercarrot.com/en/artworks/artworks.html">Pepper&amp;Carrot © David Revoy</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></string>
+    <string name="developer_message">Nyanpasu! I’m KuroshiMira.\nThanks for stopping by and giving this art a little space on your screen.\n\nNyanpasu · %1$s</string>
+    <string name="developer_btn_blog">Blog</string>
+    <string name="developer_btn_contact">Contact</string>
     <string name="developer_blog_url">https://WisdomEchoes.net</string>
     <string name="developer_contact_url">https://t.me/FranklinNexus</string>
-    <string name="developer_btn_close">关闭</string>
-    <string name="external_link_unavailable">没有可打开此链接的应用。</string>
+    <string name="developer_btn_close">Close</string>
+    <string name="external_link_unavailable">No app available to open this link.</string>
     
     <!-- Notifications -->
-    <string name="notification_title">自动换图</string>
-    <string name="notification_text">新壁纸已设置好。</string>
-    <string name="notification_channel_name">自动换图</string>
-    <string name="notification_channel_desc">自动换图结果</string>
+    <string name="notification_title">Auto-refresh</string>
+    <string name="notification_text">Your new wallpaper is ready.</string>
+    <string name="notification_channel_name">Auto-refresh</string>
+    <string name="notification_channel_desc">Wallpaper refresh results</string>
     
-    <string name="notification_lock_partial">主屏已更新，锁屏未更新。</string>
+    <string name="notification_lock_partial">Home updated. Lock is unchanged.</string>
     
     <!-- Errors -->
-    <string name="error_network">请检查网络后重试。</string>
-    <string name="hint_previous">上次刷新结果</string>
-    <string name="hint_see_details">%1$s，查看详情</string>
-    <string name="hint_timeout">图源超时</string>
-    <string name="hint_offline">网络未连接</string>
-    <string name="hint_download">图片下载失败</string>
-    <string name="hint_no_match">暂无匹配的新图</string>
-    <string name="hint_preview">预览未保存</string>
-    <string name="hint_need_target">请选择主屏或锁屏</string>
-    <string name="hint_interrupted">刷新中断</string>
-    <string name="refresh_result_reason">%1$s。%2$s</string>
-    <string name="refresh_result_both">主屏与锁屏已更新</string>
-    <string name="refresh_result_home">仅主屏已更新</string>
-    <string name="refresh_result_lock">仅锁屏已更新</string>
-    <string name="refresh_result_neither">壁纸未更新</string>
-    <string name="refresh_offline">请连接 Wi-Fi 或移动网络，再点「换一张」。</string>
-    <string name="refresh_source_timeout">图源响应超时，稍后再点「换一张」。</string>
-    <string name="refresh_download_failed">图片未下载完成，请稍后重试。</string>
-    <string name="refresh_lock_download_failed">锁屏图未下载完成，请稍后重试。</string>
-    <string name="refresh_no_match">没有匹配的新图，可调整标签或造型偏好后重试。</string>
-    <string name="refresh_no_lock_match">没找到不同的锁屏图，可减少标签后重试。</string>
-    <string name="refresh_preview_failed">预览未保存完整，请检查剩余空间后重试。</string>
-    <string name="refresh_lock_rejected">请检查锁屏壁纸权限或杂志锁屏设置。</string>
-    <string name="refresh_home_rejected">请检查系统是否允许更换主屏壁纸。</string>
-    <string name="refresh_apply_failed">请检查系统是否允许更换壁纸后重试。</string>
-    <string name="refresh_need_target">请先选择主屏或锁屏，再点「换一张」。</string>
-    <string name="refresh_interrupted">换图已中断，请再点一次「换一张」。</string>
-    <string name="preview_decode_failed">预览暂时无法显示</string>
-    <string name="error_no_results">没找到匹配的图片，试试其他标签。</string>
-    <string name="error_download_failed">下载失败，请稍后重试。</string>
-    <string name="error_wallpaper_sync_failed">壁纸同步失败</string>
-    <string name="error_apply_both_failed">主屏与锁屏壁纸均未更新，请检查权限或关闭杂志锁屏。</string>
-    <string name="error_apply_lock_failed">主屏已更新，锁屏壁纸未更新，请检查锁屏权限或杂志锁屏设置。</string>
-    <string name="error_apply_home_failed">锁屏已更新，主屏壁纸未更新，请检查更换壁纸权限。</string>
-    <string name="error_preview_save">系统已接受壁纸，但应用未能保存完整预览。</string>
-    <string name="error_apply_generic">系统壁纸未更新，请检查是否允许更换壁纸或关闭系统杂志锁屏。</string>
-    <string name="error_file_save">文件保存失败。</string>
+    <string name="error_network">Check your connection and try again.</string>
+    <string name="hint_previous">Last refresh</string>
+    <string name="hint_see_details">%1$s. Show details.</string>
+    <string name="hint_timeout">Source timed out</string>
+    <string name="hint_offline">Offline</string>
+    <string name="hint_download">Download failed</string>
+    <string name="hint_no_match">No new match</string>
+    <string name="hint_preview">Preview not saved</string>
+    <string name="hint_need_target">Choose a screen</string>
+    <string name="hint_interrupted">Refresh interrupted</string>
+    <string name="refresh_result_reason">%1$s. %2$s</string>
+    <string name="refresh_result_both">Home and Lock updated</string>
+    <string name="refresh_result_home">Only Home updated</string>
+    <string name="refresh_result_lock">Only Lock updated</string>
+    <string name="refresh_result_neither">Wallpaper unchanged</string>
+    <string name="refresh_offline">Connect to Wi-Fi or mobile data, then tap Refresh.</string>
+    <string name="refresh_source_timeout">The source timed out. Try again later.</string>
+    <string name="refresh_download_failed">The download didn’t finish. Try again.</string>
+    <string name="refresh_lock_download_failed">The Lock wallpaper didn’t finish downloading. Try again.</string>
+    <string name="refresh_no_match">No new matches. Try different tags or build preferences.</string>
+    <string name="refresh_no_lock_match">No separate Lock wallpaper found. Try fewer tags.</string>
+    <string name="refresh_preview_failed">The preview wasn’t saved. Check your free space and try again.</string>
+    <string name="refresh_lock_rejected">Check Lock wallpaper permissions or Magazine Unlock.</string>
+    <string name="refresh_home_rejected">Check Home wallpaper permissions.</string>
+    <string name="refresh_apply_failed">Check wallpaper permissions and try again.</string>
+    <string name="refresh_need_target">Choose Home or Lock, then tap Refresh.</string>
+    <string name="refresh_interrupted">The refresh stopped early. Tap Refresh to try again.</string>
+    <string name="preview_decode_failed">Preview unavailable</string>
+    <string name="error_no_results">No matches. Try different tags.</string>
+    <string name="error_download_failed">Download failed. Try again later.</string>
+    <string name="error_wallpaper_sync_failed">Wallpaper sync failed</string>
+    <string name="error_apply_both_failed">Neither screen updated. Check wallpaper permissions or Magazine Unlock.</string>
+    <string name="error_apply_lock_failed">Only Home updated. Check Lock permissions or Magazine Unlock.</string>
+    <string name="error_apply_home_failed">Only Lock updated. Check Home wallpaper permissions.</string>
+    <string name="error_preview_save">Wallpaper applied, but the preview wasn’t saved.</string>
+    <string name="error_apply_generic">Wallpaper unchanged. Check permissions or Magazine Unlock.</string>
+    <string name="error_file_save">File not saved.</string>
     
     <!-- Accessibility -->
-    <string name="accessibility_logo">喵帕斯头像，连点 10 次有彩蛋</string>
-    <string name="accessibility_preview">壁纸预览</string>
-    <string name="accessibility_home_btn">主屏壁纸</string>
-    <string name="accessibility_lock_btn">锁屏壁纸</string>
-    <string name="accessibility_wallpaper_off">已关闭</string>
-    <string name="accessibility_wallpaper_group_pink">粉组壁纸</string>
-    <string name="accessibility_wallpaper_group_blue">蓝组壁纸</string>
-    <string name="accessibility_tag_chip">标签：%1$s</string>
-    <string name="accessibility_remove_tag">移除标签「%1$s」</string>
-    <string name="accessibility_auto_update">自动换图</string>
-    <string name="accessibility_style">壁纸造型偏好</string>
+    <string name="accessibility_logo">Nyanpasu mascot. Tap 10 times for a surprise.</string>
+    <string name="accessibility_preview">Wallpaper preview</string>
+    <string name="accessibility_home_btn">Home wallpaper</string>
+    <string name="accessibility_lock_btn">Lock wallpaper</string>
+    <string name="accessibility_wallpaper_off">Off</string>
+    <string name="accessibility_wallpaper_group_heart">Heart group</string>
+    <string name="accessibility_wallpaper_group_star">Star group</string>
+    <string name="accessibility_tag_chip">Tag: %1$s</string>
+    <string name="accessibility_remove_tag">Remove tag: %1$s</string>
+    <string name="accessibility_auto_update">Auto-refresh</string>
+    <string name="accessibility_style">Character build preference</string>
     
     <!-- Content Descriptions -->
-    <string name="cd_mascot">喵帕斯头像</string>
-    <string name="cd_preview_image">壁纸预览</string>
+    <string name="cd_mascot">Nyanpasu mascot</string>
+    <string name="cd_preview_image">Wallpaper preview</string>
 </resources>

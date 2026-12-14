@@ -1,5 +1,6 @@
 package com.kuroshimira.nyanpasu.ui
 
+import android.text.format.DateFormat
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -9,6 +10,9 @@ import com.kuroshimira.nyanpasu.schedule.AutoWallpaperScheduler
 import com.kuroshimira.nyanpasu.schedule.LastAutoUpdate
 import com.kuroshimira.nyanpasu.schedule.ScheduleResult
 import com.kuroshimira.nyanpasu.wallpaper.WallpaperPrefs
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * 自动换壁纸开关、调度间隔 UI；从 [MainActivity] 拆出。
@@ -55,8 +59,9 @@ class ScheduleUiController(
         MaterialAlertDialogBuilder(activity)
             .setTitle(if (receipt == null) title else {
                 val (time, result) = receipt
-                val formatted = android.text.format.DateUtils.formatDateTime(activity, time,
-                    android.text.format.DateUtils.FORMAT_SHOW_DATE or android.text.format.DateUtils.FORMAT_SHOW_TIME)
+                val skeleton = if (DateFormat.is24HourFormat(activity)) "yMMMdHm" else "yMMMdhm"
+                val pattern = DateFormat.getBestDateTimePattern(Locale.ENGLISH, skeleton)
+                val formatted = SimpleDateFormat(pattern, Locale.ENGLISH).format(Date(time))
                 activity.getString(R.string.schedule_with_receipt, title, formatted, activity.getString(result.label))
             })
             .setItems(labels) { _, which ->

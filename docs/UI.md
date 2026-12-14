@@ -1,14 +1,9 @@
-# 喵帕斯界面约定
+# Nyanpasu UI
 
-壁纸是首页的主角。「换一张」是唯一的主操作，用莓色实心按钮；撤销、保存和切换屏幕都用次要样式。主屏、锁屏上的粉色和蓝色表示壁纸分组，不表示成功或失败。选中项还要有勾选和读屏状态。
+Use a cream backdrop, porcelain-white cards and a soft petal-pink accent. The app has one light palette, even when Android uses its dark appearance. Only the system owns the appearance of the keyboard, permission prompts and notification tray.
 
-| 场景 | 说法 |
-| --- | --- |
-| 操作 | 用动词：「换一张」「保存到相册」。设置叫「自动换图」，目标叫「主屏」「锁屏」。 |
-| 过程 | 报正在发生的事。「候选预览」与「主屏已更新」分开，后者需要系统回执。 |
-| 失败 | 首页只说结果，如「图源超时」。点开再说明原因和下一步。 |
-| 角色 | 头像旁可以说「喵帕斯～」。普通控件、权限和错误提示不加口癖。 |
+**Refresh** is the main action. Keep labels short and in English: Home, Lock, Pure, Mix and Adult. Use neutral ink for text over pastel fills. Group markers on Home and Lock indicate which screens share a wallpaper; never rely on color alone. Keep the 48 dp touch targets and accessible state descriptions.
 
-日间用奶油底，夜间用梅紫底。新增界面从颜色资源中选用途：页面用 `app_background`，卡片用 `card_surface`，预览占位用 `preview_surface`，普通文字用 `text_primary` 或 `text_secondary`。主操作用 `theme_primary` 配 `on_primary`；图片上的候选标签用 `preview_scrim` 配 `on_overlay`。弹窗跟随同一套明暗主题。
+The mascot can be playful; controls and errors should be clear. Use “Source timed out” on the home screen and put retry guidance in the details dialog. A candidate preview is not a successful write. Only show a screen as updated when its result confirms it.
 
-顶部头像保留原来的连点十次彩蛋、作者署名和链接。改首页时同时看浅色、深色、长提示和空预览；改彩蛋时验证九次不打开，连续十次能打开。
+Keep the ten-tap portrait surprise, creator attribution and links. Check the home screen and dialogs under both Android system appearances, including English text wrapping and the result displayed after an upgrade.

@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.20] - 2026-12-15
+
+- The home screen and dialogs keep their porcelain-white surfaces, cream background and soft pink controls in either system appearance. App controls, mascot lines and refresh feedback now use English.
+
 ## [1.2.19] - 2026-12-15
 
 - 首页、角色对话、彩蛋和通知统一使用简短中文；保留点击角色十次的作者彩蛋。日间与夜间使用配套的底色、控件和弹窗样式，主屏、锁屏仍按原颜色分组。

@@ -87,30 +87,8 @@ class WallpaperUiController(
     }
 
     fun updateToggleButtons() {
-        val pink = ColorStateList.valueOf(activity.getColor(R.color.brand_pink))
-        val blue = ColorStateList.valueOf(activity.getColor(R.color.brand_blue))
-        val inactive = ColorStateList.valueOf(activity.getColor(R.color.control_inactive))
-        val inactiveText = activity.getColor(R.color.text_secondary)
-        when (previewState.homeState) {
-            1 -> setupButton(binding.btnToggleHome, pink, R.drawable.ic_check_bold, activity.getColor(R.color.button_on_text))
-            2 -> setupButton(binding.btnToggleHome, blue, R.drawable.ic_check_bold, activity.getColor(R.color.button_on_text))
-            else -> setupButton(binding.btnToggleHome, inactive, android.R.drawable.checkbox_off_background, inactiveText)
-        }
-        when (previewState.lockState) {
-            1 -> setupButton(binding.btnToggleLock, pink, R.drawable.ic_check_bold, activity.getColor(R.color.button_on_text))
-            2 -> setupButton(binding.btnToggleLock, blue, R.drawable.ic_check_bold, activity.getColor(R.color.button_on_text))
-            else -> setupButton(binding.btnToggleLock, inactive, android.R.drawable.checkbox_off_background, inactiveText)
-        }
-        updateTargetButtonAccessibility(
-            binding.btnToggleHome,
-            R.string.accessibility_home_btn,
-            previewState.homeState,
-        )
-        updateTargetButtonAccessibility(
-            binding.btnToggleLock,
-            R.string.accessibility_lock_btn,
-            previewState.lockState,
-        )
+        updateTargetButton(binding.btnToggleHome, R.string.accessibility_home_btn, previewState.homeState)
+        updateTargetButton(binding.btnToggleLock, R.string.accessibility_lock_btn, previewState.lockState)
         preview().loadPreview()
     }
 
@@ -179,23 +157,15 @@ class WallpaperUiController(
         }
     }
 
-    private fun setupButton(button: MaterialButton, tint: ColorStateList, icon: Int, textColor: Int) {
-        button.backgroundTintList = tint
-        button.setTextColor(textColor)
-        button.iconTint = ColorStateList.valueOf(textColor)
-        button.setIconResource(icon)
-    }
-
-    private fun updateTargetButtonAccessibility(
-        button: MaterialButton,
-        labelRes: Int,
-        state: Int,
-    ) {
+    private fun updateTargetButton(button: MaterialButton, labelRes: Int, state: Int) {
+        val group = WallpaperGroupStyle.forState(state)
+        val ink = activity.getColor(if (group == WallpaperGroupStyle.OFF) R.color.text_secondary else R.color.button_on_text)
+        button.backgroundTintList = ColorStateList.valueOf(activity.getColor(group.fill))
+        button.setTextColor(ink)
+        button.iconTint = ColorStateList.valueOf(ink)
+        button.setIconResource(group.mark)
         button.contentDescription = activity.getString(labelRes)
-        ViewCompat.setStateDescription(
-            button,
-            activity.getString(wallpaperTargetStateDescriptionRes(state)),
-        )
+        ViewCompat.setStateDescription(button, activity.getString(wallpaperTargetStateDescriptionRes(state)))
     }
 
     private fun toast(resId: Int, duration: Int) {
@@ -203,12 +173,21 @@ class WallpaperUiController(
     }
 }
 
-internal fun wallpaperTargetStateDescriptionRes(state: Int): Int =
-    when (state) {
-        1 -> R.string.accessibility_wallpaper_group_pink
-        2 -> R.string.accessibility_wallpaper_group_blue
-        else -> R.string.accessibility_wallpaper_off
+internal enum class WallpaperGroupStyle(val fill: Int, val mark: Int, val description: Int) {
+    OFF(R.color.control_inactive, R.drawable.ic_group_off, R.string.accessibility_wallpaper_off),
+    HEART(R.color.brand_pink, R.drawable.ic_group_heart, R.string.accessibility_wallpaper_group_heart),
+    STAR(R.color.brand_blush, R.drawable.ic_group_star, R.string.accessibility_wallpaper_group_star);
+
+    companion object {
+        fun forState(state: Int) = when (state) {
+            1 -> HEART
+            2 -> STAR
+            else -> OFF
+        }
     }
+}
+
+internal fun wallpaperTargetStateDescriptionRes(state: Int): Int = WallpaperGroupStyle.forState(state).description
 
 internal enum class GallerySaveResult { Ok, PermissionDenied, Failed }
 

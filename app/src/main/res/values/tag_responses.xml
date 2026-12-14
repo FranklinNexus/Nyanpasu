@@ -1,31 +1,31 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string-array name="tag_responses">
-        <item>blue_archive|老师，欢迎回到基沃托斯。</item>
-        <item>ba|老师，今天也来啦。</item>
-        <item>genshin|向着星辰与深渊！</item>
-        <item>genshin_impact|旅行者，提瓦特见。</item>
-        <item>arknights|博士，罗德岛到了。</item>
-        <item>ak|博士，要来一支理智剂吗？</item>
-        <item>touhou|欢迎来到幻想乡。</item>
-        <item>東方|灵梦在神社等你呢。</item>
-        <item>fate|剑士，前来报到。</item>
-        <item>fgo|御主，下一站去哪里？</item>
-        <item>azur_lane|指挥官，舰队准备出港。</item>
-        <item>al|指挥官，港区见。</item>
-        <item>honkai|舰长，欢迎登舰。</item>
-        <item>nikke|指挥官，小队到齐了。</item>
-        <item>kancolle|提督，舰队集合完毕。</item>
-        <item>maid|欢迎回来，红茶刚泡好。</item>
-        <item>catgirl|猫耳动了一下，喵～</item>
-        <item>neko|悄悄竖起猫耳朵。</item>
-        <item>loli|标签收好啦。</item>
-        <item>waifu|是你喜欢的角色呀。</item>
-        <item>anime|今天也来追番？</item>
-        <item>kawaii|可爱这一票，我也投。</item>
-        <item>white_hair|白发像一小捧月光。</item>
-        <item>pink_hair|是樱花的颜色呀。</item>
-        <item>oppai|记下这个标签啦。</item>
-        <item>pantsu|好，标签记下啦。</item>
+        <item>blue_archive|Welcome back to Kivotos, Sensei.</item>
+        <item>ba|Morning, Sensei.</item>
+        <item>genshin|To the stars and the abyss!</item>
+        <item>genshin_impact|See you in Teyvat, Traveler.</item>
+        <item>arknights|Welcome aboard Rhodes Island, Doctor.</item>
+        <item>ak|Sanity potion, Doctor?</item>
+        <item>touhou|Welcome to Gensokyo.</item>
+        <item>東方|Reimu is waiting at the shrine.</item>
+        <item>fate|Saber, reporting for duty.</item>
+        <item>fgo|Where to next, Master?</item>
+        <item>azur_lane|Ready to set sail, Commander.</item>
+        <item>al|See you at the docks, Commander.</item>
+        <item>honkai|Welcome aboard, Captain.</item>
+        <item>nikke|Squad assembled, Commander.</item>
+        <item>kancolle|Fleet ready, Admiral.</item>
+        <item>maid|Welcome back. The tea is ready.</item>
+        <item>catgirl|My ears just twitched. Meow!</item>
+        <item>neko|Ears perked!</item>
+        <item>loli|Tag tucked away.</item>
+        <item>waifu|One of your favorites, huh?</item>
+        <item>anime|Time for another episode?</item>
+        <item>kawaii|Cute gets my vote, too.</item>
+        <item>white_hair|Hair like a handful of moonlight.</item>
+        <item>pink_hair|Cherry blossom pink!</item>
+        <item>oppai|Tag noted.</item>
+        <item>pantsu|Got that tag.</item>
     </string-array>
 </resources>

@@ -1,15 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <bool name="light_status_bar_icons_background">true</bool>
-
-    <style name="Theme.ACGWallpaper" parent="Theme.Material3.DayNight.NoActionBar">
-        <item name="colorPrimary">@color/theme_primary</item>
-        <item name="colorOnPrimary">@color/on_primary</item>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <style name="Theme.ACGWallpaper" parent="Theme.Material3.Light.NoActionBar">
+        <item name="colorPrimary">@color/action_ink</item>
+        <item name="colorOnPrimary">@color/card_surface</item>
         <item name="colorPrimaryContainer">@color/brand_pink</item>
         <item name="colorOnPrimaryContainer">@color/button_on_text</item>
-        <item name="colorSecondary">@color/theme_secondary</item>
-        <item name="colorOnSecondary">@color/on_secondary</item>
-        <item name="colorSecondaryContainer">@color/brand_blue</item>
+        <item name="colorSecondary">@color/action_ink</item>
+        <item name="colorOnSecondary">@color/card_surface</item>
+        <item name="colorSecondaryContainer">@color/brand_blush</item>
         <item name="colorOnSecondaryContainer">@color/button_on_text</item>
 
         <item name="android:windowBackground">@color/app_background</item>
@@ -22,9 +20,13 @@
         <item name="colorSurfaceContainerHigh">@color/card_surface</item>
         <item name="colorOutline">@color/control_outline</item>
         <item name="colorOutlineVariant">@color/divider</item>
+        <item name="colorControlHighlight">@color/icon_ripple</item>
 
+        <item name="android:forceDarkAllowed" tools:targetApi="q">false</item>
         <item name="android:statusBarColor">@color/app_background</item>
-        <item name="android:windowLightStatusBar">@bool/light_status_bar_icons_background</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:navigationBarColor">@color/navigation_bar</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="o_mr1">true</item>
         <item name="android:textColorPrimary">@color/text_primary</item>
         <item name="android:textColorSecondary">@color/text_secondary</item>
         <item name="android:textColorHint">@color/text_hint</item>

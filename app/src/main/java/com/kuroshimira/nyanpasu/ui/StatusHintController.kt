@@ -15,7 +15,7 @@ internal class StatusHintController(
     private val prefs = activity.getSharedPreferences("manual_refresh_ui", android.content.Context.MODE_PRIVATE)
     // 1.2.17 stored only the long explanation. Keep it behind details on the first launch after upgrade.
     private var lastFailure = prefs.getString("last_failure", null)?.let { detail ->
-        RefreshHint(prefs.getString("last_summary", null) ?: activity.legacyRefreshSummary(detail), detail)
+        activity.restoreRefreshHint(prefs.getString("last_summary", null), detail)
     }
 
     init { clear() }
@@ -47,7 +47,7 @@ internal class StatusHintController(
                 MaterialAlertDialogBuilder(activity)
                     .setTitle(text)
                     .setMessage(explanation)
-                    .setPositiveButton(android.R.string.ok, null)
+                    .setPositiveButton(R.string.hint_dialog_ok, null)
                     .show()
             })
             isClickable = explanation != null

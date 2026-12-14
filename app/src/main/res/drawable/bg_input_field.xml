@@ -3,7 +3,7 @@
     <item android:state_focused="true">
         <shape>
             <solid android:color="@color/input_bg" />
-            <stroke android:width="2dp" android:color="@color/theme_primary" />
+            <stroke android:width="2dp" android:color="@color/rose_control" />
             <corners android:radius="12dp" />
         </shape>
     </item>

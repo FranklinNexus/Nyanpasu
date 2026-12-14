@@ -14,6 +14,7 @@ import com.kuroshimira.nyanpasu.ui.PreviewController
 import com.kuroshimira.nyanpasu.ui.StatusHintController
 import com.kuroshimira.nyanpasu.ui.WallpaperPreviewState
 import com.kuroshimira.nyanpasu.ui.refreshFailureMessage
+import com.kuroshimira.nyanpasu.ui.restoreRefreshHint
 import com.kuroshimira.nyanpasu.wallpaper.WallpaperApplyResult
 import com.kuroshimira.nyanpasu.work.WallpaperFailureKind
 import com.kuroshimira.nyanpasu.work.WallpaperJobOutcome
@@ -67,7 +68,8 @@ class ManualRefreshFeedbackTest {
         assertEquals(activity.getString(R.string.hint_timeout), binding.tvStatusHint.text.toString())
         binding.tvStatusHint.performClick()
         val dialog = ShadowDialog.getLatestDialog() as AlertDialog
-        assertEquals(legacy, dialog.findViewById<android.widget.TextView>(android.R.id.message)?.text.toString())
+        assertEquals(activity.refreshFailureMessage(WallpaperJobOutcome.searchTimedOut()).detail,
+            dialog.findViewById<android.widget.TextView>(android.R.id.message)?.text.toString())
     }
 
     @Test fun reasonsAndAcceptedScreensAreReportedIndependently() {
@@ -85,6 +87,15 @@ class ManualRefreshFeedbackTest {
         check(WallpaperJobOutcome(false, WallpaperApplyResult(true, false)), R.string.refresh_result_home, R.string.refresh_lock_rejected)
         check(WallpaperJobOutcome(false, WallpaperApplyResult(false, true)), R.string.refresh_result_lock, R.string.refresh_home_rejected)
         check(WallpaperJobOutcome.previewFailed(WallpaperApplyResult(false, true)), R.string.refresh_result_lock, R.string.refresh_preview_failed)
+    }
+
+    @Test fun previousChineseReceiptKeepsTheSuccessfulScreenWhenTranslated() {
+        val activity = Robolectric.buildActivity(AppCompatActivity::class.java).setup().get()
+        val restored = activity.restoreRefreshHint("仅锁屏已更新", "仅锁屏已更新。请检查系统是否允许更换主屏壁纸。")
+        val expected = activity.refreshFailureMessage(WallpaperJobOutcome(false, WallpaperApplyResult(false, true)))
+        assertEquals(expected, restored)
+        val unknown = activity.restoreRefreshHint("上次刷新结果", "无法识别的历史记录")
+        assertEquals(activity.getString(R.string.hint_past_detail), unknown.detail)
     }
 
     @Test fun oneConfirmedTapOnThePhotoSwitchesExactlyOnce() {
