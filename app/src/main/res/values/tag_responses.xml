@@ -1,31 +1,31 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string-array name="tag_responses">
-        <item>blue_archive|Sensei! Welcome back! (๑˃ᴗ˂)ﻭ</item>
-        <item>ba|Sensei, I\'ve been waiting for you! (´｡• ᵕ •｡`) ♡</item>
-        <item>genshin|Ad astra abyssosque! Let\'s explore Teyvat! ✨</item>
-        <item>genshin_impact|Traveler, ready for adventure? (◕‿◕✿)</item>
-        <item>arknights|Dokutah, focus on the mission! (•̀ᴗ•́)و</item>
-        <item>ak|Doctor, time for sanity potion~ (๑╹ᆺ╹๑)</item>
-        <item>touhou|Welcome to Gensokyo! (￣▽￣)ノ</item>
-        <item>東方|Reimu is on the way... (´･ᴗ･`)</item>
-        <item>fate|Saber-class Servant, ready! (｀・ω・´)ゞ</item>
-        <item>fgo|Master, your command? (๑•̀ㅂ•́)و✧</item>
-        <item>azur_lane|Commander, sortie time! ヾ(•ω•`)o</item>
-        <item>al|Shikikan, mission briefing! (๑˃̵ᴗ˂̵)</item>
-        <item>honkai|Captain on the bridge! (ﾉ◕ヮ◕)ﾉ*:･ﾟ✧</item>
-        <item>nikke|Commander, reporting for duty! ୧(＾ 〰 ＾)୨</item>
-        <item>kancolle|Admiral, fleet assembled! (•̀o•́)ง</item>
-        <item>maid|Master, may I serve you today? (o^▽^o)</item>
-        <item>catgirl|Nya nya~ Meow for you! (=^･ω･^=)</item>
-        <item>neko|Kawaii cat ears detected! (=ＴェＴ=)</item>
-        <item>loli|FBI OPEN UP! (╬ Ò﹏Ó) ...Just kidding~ Legal content only!</item>
-        <item>waifu|Ah, a person of culture! (￣ω￣)</item>
-        <item>anime|Great taste in Japanese animation! (☆ω☆)</item>
-        <item>kawaii|Moe moe kyun~! ♡(˃͈ દ ˂͈ ༶ )</item>
-        <item>white_hair|Ah yes, the superior hair color! (๑˃̵ᴗ˂̵)و</item>
-        <item>pink_hair|Pink is justice! (｡♥‿♥｡)</item>
-        <item>oppai|Ah, I see you\'re cultured too~ (¬‿¬)</item>
-        <item>pantsu|Degenerates like you belong on... wait, you\'re fine! (≧▽≦)</item>
+        <item>blue_archive|老师，欢迎回到基沃托斯。</item>
+        <item>ba|老师，今天也来啦。</item>
+        <item>genshin|向着星辰与深渊！</item>
+        <item>genshin_impact|旅行者，提瓦特见。</item>
+        <item>arknights|博士，罗德岛到了。</item>
+        <item>ak|博士，要来一支理智剂吗？</item>
+        <item>touhou|欢迎来到幻想乡。</item>
+        <item>東方|灵梦在神社等你呢。</item>
+        <item>fate|剑士，前来报到。</item>
+        <item>fgo|御主，下一站去哪里？</item>
+        <item>azur_lane|指挥官，舰队准备出港。</item>
+        <item>al|指挥官，港区见。</item>
+        <item>honkai|舰长，欢迎登舰。</item>
+        <item>nikke|指挥官，小队到齐了。</item>
+        <item>kancolle|提督，舰队集合完毕。</item>
+        <item>maid|欢迎回来，红茶刚泡好。</item>
+        <item>catgirl|猫耳动了一下，喵～</item>
+        <item>neko|悄悄竖起猫耳朵。</item>
+        <item>loli|标签收好啦。</item>
+        <item>waifu|是你喜欢的角色呀。</item>
+        <item>anime|今天也来追番？</item>
+        <item>kawaii|可爱这一票，我也投。</item>
+        <item>white_hair|白发像一小捧月光。</item>
+        <item>pink_hair|是樱花的颜色呀。</item>
+        <item>oppai|记下这个标签啦。</item>
+        <item>pantsu|好，标签记下啦。</item>
     </string-array>
 </resources>

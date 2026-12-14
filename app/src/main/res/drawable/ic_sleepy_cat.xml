@@ -1,0 +1,9 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="44dp" android:height="40dp" android:viewportWidth="44" android:viewportHeight="40">
+    <path android:fillColor="@color/card_surface" android:strokeColor="@color/theme_primary"
+        android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M6,20L6,7Q6,5 8,6L16,12Q22,10 28,12L36,6Q38,5 38,7L38,20Q41,33 22,34Q3,33 6,20Z"/>
+    <path android:fillColor="@android:color/transparent" android:strokeColor="@color/theme_primary"
+        android:strokeWidth="1.7" android:strokeLineCap="round"
+        android:pathData="M12,21q2,3 5,0 M27,21q2,3 5,0 M20,26q2,2 4,0"/>
+</vector>

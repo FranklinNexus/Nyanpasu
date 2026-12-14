@@ -123,6 +123,8 @@ class PreviewController(
         quickPreview.onSelection(source)
         if (source == null) {
             clearPreviewBitmap()
+            binding.tvPreviewUnavailable.setText(R.string.no_wallpaper_yet)
+            binding.tvPreviewUnavailable.visibility = View.VISIBLE
             return
         }
         val previousFile = loads.displayed?.file
@@ -150,6 +152,7 @@ class PreviewController(
                 // A transient decode failure (including memory pressure) does not prove corruption.
                 Log.w("PreviewController", "Could not decode preview ${source.file.name}")
                 clearPreviewBitmap()
+                binding.tvPreviewUnavailable.setText(R.string.preview_decode_failed)
                 binding.tvPreviewUnavailable.visibility = View.VISIBLE
             }
             if (quickPreview.onStoredDecode(source) && bitmap != null) {

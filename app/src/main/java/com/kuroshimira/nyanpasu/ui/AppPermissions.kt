@@ -8,7 +8,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -134,7 +134,7 @@ object AppPermissions {
         val prefs = WallpaperPrefs.prefs(activity)
         if (prefs.getBoolean(KEY_OEM_BACKGROUND_GUIDE_SHOWN, false)) return
 
-        AlertDialog.Builder(activity)
+        MaterialAlertDialogBuilder(activity)
             .setTitle(R.string.oem_background_guide_title)
             .setMessage(R.string.oem_background_guide_message)
             .setPositiveButton(R.string.oem_background_guide_open_settings) { _, _ ->

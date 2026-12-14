@@ -4,7 +4,6 @@ import android.content.ContentValues
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.ColorStateList
-import android.graphics.Color
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
@@ -14,10 +13,10 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.animation.OvershootInterpolator
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.kuroshimira.nyanpasu.R
 import com.kuroshimira.nyanpasu.search.SearchScoring
 import com.kuroshimira.nyanpasu.databinding.ActivityMainBinding
@@ -90,17 +89,17 @@ class WallpaperUiController(
     fun updateToggleButtons() {
         val pink = ColorStateList.valueOf(activity.getColor(R.color.brand_pink))
         val blue = ColorStateList.valueOf(activity.getColor(R.color.brand_blue))
-        val gray = ColorStateList.valueOf(Color.parseColor("#E0E0E0"))
-        val inactiveText = activity.getColor(R.color.inactive_control_text)
+        val inactive = ColorStateList.valueOf(activity.getColor(R.color.control_inactive))
+        val inactiveText = activity.getColor(R.color.text_secondary)
         when (previewState.homeState) {
             1 -> setupButton(binding.btnToggleHome, pink, R.drawable.ic_check_bold, activity.getColor(R.color.button_on_text))
             2 -> setupButton(binding.btnToggleHome, blue, R.drawable.ic_check_bold, activity.getColor(R.color.button_on_text))
-            else -> setupButton(binding.btnToggleHome, gray, android.R.drawable.checkbox_off_background, inactiveText)
+            else -> setupButton(binding.btnToggleHome, inactive, android.R.drawable.checkbox_off_background, inactiveText)
         }
         when (previewState.lockState) {
             1 -> setupButton(binding.btnToggleLock, pink, R.drawable.ic_check_bold, activity.getColor(R.color.button_on_text))
             2 -> setupButton(binding.btnToggleLock, blue, R.drawable.ic_check_bold, activity.getColor(R.color.button_on_text))
-            else -> setupButton(binding.btnToggleLock, gray, android.R.drawable.checkbox_off_background, inactiveText)
+            else -> setupButton(binding.btnToggleLock, inactive, android.R.drawable.checkbox_off_background, inactiveText)
         }
         updateTargetButtonAccessibility(
             binding.btnToggleHome,
@@ -162,7 +161,7 @@ class WallpaperUiController(
     fun showWelcomeDialogIfNeeded() {
         val prefs = WallpaperPrefs.prefs(activity)
         if (!WallpaperPrefs.isFirstLaunch(prefs)) return
-        AlertDialog.Builder(activity)
+        MaterialAlertDialogBuilder(activity)
             .setTitle(R.string.welcome_title)
             .setMessage(R.string.welcome_message)
             .setPositiveButton(R.string.welcome_btn_start) { _, _ ->

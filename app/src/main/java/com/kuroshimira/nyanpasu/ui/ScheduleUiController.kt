@@ -1,8 +1,8 @@
 package com.kuroshimira.nyanpasu.ui
 
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.kuroshimira.nyanpasu.R
 import com.kuroshimira.nyanpasu.databinding.ActivityMainBinding
 import com.kuroshimira.nyanpasu.schedule.AutoWallpaperScheduler
@@ -52,7 +52,7 @@ class ScheduleUiController(
             Array(WallpaperPrefs.SCHEDULE_COUNT) { WallpaperPrefs.scheduleLabel(activity, it) }
         val receipt = LastAutoUpdate.read(WallpaperPrefs.prefs(activity))
         val title = activity.getString(R.string.schedule_dialog_title)
-        AlertDialog.Builder(activity)
+        MaterialAlertDialogBuilder(activity)
             .setTitle(if (receipt == null) title else {
                 val (time, result) = receipt
                 val formatted = android.text.format.DateUtils.formatDateTime(activity, time,

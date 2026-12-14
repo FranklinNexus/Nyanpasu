@@ -9,20 +9,19 @@ internal data class RefreshHint(val summary: String, val detail: String)
 
 /** 1.2.17 persisted rendered text, not an outcome. Only infer a cause for exact, known messages. */
 internal fun Context.legacyRefreshSummary(detail: String): String {
-    val reasons = listOf(
-        R.string.refresh_source_timeout to R.string.hint_timeout,
-        R.string.refresh_offline to R.string.hint_offline,
-        R.string.refresh_download_failed to R.string.hint_download,
-        R.string.refresh_lock_download_failed to R.string.hint_download,
-        R.string.refresh_no_match to R.string.hint_no_match,
-        R.string.refresh_no_lock_match to R.string.hint_no_match,
-        R.string.refresh_need_target to R.string.hint_need_target,
-        R.string.refresh_interrupted to R.string.hint_interrupted,
-    )
-    return getString(reasons.firstOrNull { (reason, _) ->
-        detail == getString(reason) || detail == getString(R.string.refresh_result_reason,
-            getString(R.string.refresh_result_neither), getString(reason))
-    }?.second ?: R.string.hint_previous)
+    // These are persisted 1.2.17 values; current UI wording can change independently.
+    val summary = when (detail.removePrefix("壁纸未更新。")) {
+        "图源响应超时，请稍后点 Refresh 重试。" -> R.string.hint_timeout
+        "未连接网络，请连接 Wi-Fi 或移动网络后再点 Refresh。" -> R.string.hint_offline
+        "图片未下载完成，图源可能已超时。请稍后点 Refresh 重试。",
+        "锁屏图片未下载完成，图源可能已超时。请稍后点 Refresh 重试。" -> R.string.hint_download
+        "没有找到符合当前筛选的新图。可稍后点 Refresh，或调整标签和造型偏好。",
+        "没有找到不同的锁屏图，试试减少标签后再点 Refresh。" -> R.string.hint_no_match
+        "请先开启 Home 或 Lock，再点 Refresh。" -> R.string.hint_need_target
+        "本次刷新没有返回结果，请再点一次 Refresh。" -> R.string.hint_interrupted
+        else -> R.string.hint_previous
+    }
+    return getString(summary)
 }
 
 /** A partial system receipt matters more on the home screen than the underlying error. */

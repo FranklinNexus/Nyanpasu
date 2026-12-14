@@ -1,7 +1,7 @@
 package com.kuroshimira.nyanpasu.ui
 
 import android.view.View
-import androidx.appcompat.app.AlertDialog
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import androidx.appcompat.app.AppCompatActivity
 import com.kuroshimira.nyanpasu.R
 import com.kuroshimira.nyanpasu.databinding.ActivityMainBinding
@@ -44,7 +44,7 @@ internal class StatusHintController(
             if (text != null && this.text.toString() != text) this.text = text
             setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, if (explanation != null) R.drawable.ic_hint_more else 0, 0)
             setOnClickListener(if (explanation == null) null else View.OnClickListener {
-                AlertDialog.Builder(activity)
+                MaterialAlertDialogBuilder(activity)
                     .setTitle(text)
                     .setMessage(explanation)
                     .setPositiveButton(android.R.string.ok, null)

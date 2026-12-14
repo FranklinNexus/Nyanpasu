@@ -1,7 +1,7 @@
 package com.kuroshimira.nyanpasu.ui
 
 import android.content.Intent
-import android.graphics.Color
+import android.content.ActivityNotFoundException
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -9,8 +9,8 @@ import android.view.View
 import android.view.animation.AccelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.kuroshimira.nyanpasu.R
 import com.kuroshimira.nyanpasu.databinding.ActivityMainBinding
 import kotlin.random.Random
@@ -91,36 +91,36 @@ class MascotController(
     private fun showDeveloperDialog() {
         fireConfetti()
         val versionName = activity.packageManager.getPackageInfo(activity.packageName, 0).versionName ?: "?"
-        AlertDialog.Builder(activity)
+        MaterialAlertDialogBuilder(activity)
             .setTitle(R.string.developer_title)
             .setMessage(activity.getString(R.string.developer_message, versionName))
             .setPositiveButton(R.string.developer_btn_blog) { _, _ ->
-                activity.startActivity(
-                    Intent(Intent.ACTION_VIEW, Uri.parse(activity.getString(R.string.developer_blog_url))),
-                )
+                openLink(R.string.developer_blog_url)
             }
             .setNegativeButton(R.string.developer_btn_contact) { _, _ ->
-                try {
-                    activity.startActivity(
-                        Intent(Intent.ACTION_VIEW, Uri.parse(activity.getString(R.string.developer_contact_url))),
-                    )
-                } catch (_: Exception) {
-                    Toast.makeText(activity, R.string.telegram_not_found, Toast.LENGTH_SHORT).show()
-                }
+                openLink(R.string.developer_contact_url)
             }
+            .setNeutralButton(R.string.developer_btn_close, null)
             .setIcon(R.mipmap.ic_launcher)
             .show()
+    }
+
+    private fun openLink(url: Int) {
+        try {
+            activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(activity.getString(url))))
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(activity, R.string.external_link_unavailable, Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun fireConfetti() {
         val container = binding.confettiContainer
         val colors = listOf(
-            Color.parseColor("#FF80AB"),
-            Color.parseColor("#64B5F6"),
-            Color.parseColor("#FFD54F"),
-            Color.parseColor("#81C784"),
-            Color.parseColor("#FF8A65"),
-        )
+            R.color.brand_pink,
+            R.color.brand_blue,
+            R.color.lavender_accent,
+            R.color.peach_accent,
+        ).map(activity::getColor)
         container.post {
             val maxWidth = container.width
             if (maxWidth < 25) return@post

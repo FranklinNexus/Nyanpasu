@@ -1,71 +1,46 @@
-<resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- Kawaii Wallpaper Theme 🌸 -->
-    <style name="Base.Theme.ACGWallpaper" parent="Theme.Material3.Light.NoActionBar">
-        <!-- Primary Colors -->
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <bool name="light_status_bar_icons_background">true</bool>
+
+    <style name="Theme.ACGWallpaper" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="colorPrimary">@color/theme_primary</item>
-        <item name="colorPrimaryVariant">@color/theme_primary_dark</item>
-        <item name="colorOnPrimary">@color/white</item>
-        
-        <!-- Secondary Colors -->
-        <item name="colorSecondary">@color/peach_accent</item>
-        <item name="colorSecondaryVariant">@color/lavender_accent</item>
-        <item name="colorOnSecondary">@color/text_primary</item>
-        
-        <!-- Background Colors -->
-        <item name="android:colorBackground">@color/off_white</item>
-        <item name="colorSurface">@color/card_background</item>
+        <item name="colorOnPrimary">@color/on_primary</item>
+        <item name="colorPrimaryContainer">@color/brand_pink</item>
+        <item name="colorOnPrimaryContainer">@color/button_on_text</item>
+        <item name="colorSecondary">@color/theme_secondary</item>
+        <item name="colorOnSecondary">@color/on_secondary</item>
+        <item name="colorSecondaryContainer">@color/brand_blue</item>
+        <item name="colorOnSecondaryContainer">@color/button_on_text</item>
+
+        <item name="android:windowBackground">@color/app_background</item>
+        <item name="android:colorBackground">@color/app_background</item>
+        <item name="colorOnBackground">@color/text_primary</item>
+        <item name="colorSurface">@color/card_surface</item>
         <item name="colorOnSurface">@color/text_primary</item>
-        
-        <!-- Status Bar -->
-        <item name="android:statusBarColor">@color/off_white</item>
-        <item name="android:windowLightStatusBar">true</item>
-        
-        <!-- Text Colors -->
+        <item name="colorSurfaceVariant">@color/input_bg</item>
+        <item name="colorOnSurfaceVariant">@color/text_secondary</item>
+        <item name="colorSurfaceContainerHigh">@color/card_surface</item>
+        <item name="colorOutline">@color/control_outline</item>
+        <item name="colorOutlineVariant">@color/divider</item>
+
+        <item name="android:statusBarColor">@color/app_background</item>
+        <item name="android:windowLightStatusBar">@bool/light_status_bar_icons_background</item>
         <item name="android:textColorPrimary">@color/text_primary</item>
         <item name="android:textColorSecondary">@color/text_secondary</item>
         <item name="android:textColorHint">@color/text_hint</item>
-        
-        <!-- Rounded Corners for Material Components -->
-        <item name="shapeAppearanceSmallComponent">@style/ShapeAppearance.App.SmallComponent</item>
-        <item name="shapeAppearanceMediumComponent">@style/ShapeAppearance.App.MediumComponent</item>
-        <item name="shapeAppearanceLargeComponent">@style/ShapeAppearance.App.LargeComponent</item>
     </style>
 
-    <style name="Theme.ACGWallpaper" parent="Base.Theme.ACGWallpaper" />
-
-    <style name="Widget.App.ModeChoice" parent="Widget.MaterialComponents.Button.OutlinedButton">
+    <style name="Widget.App.ModeChoice" parent="Widget.Material3.Button.OutlinedButton">
         <item name="backgroundTint">@color/mode_choice_background</item>
+        <item name="strokeColor">@color/mode_choice_stroke</item>
         <item name="android:textColor">@color/mode_choice_text</item>
+        <item name="iconTint">@color/mode_choice_text</item>
+        <item name="cornerRadius">12dp</item>
         <item name="android:paddingStart">2dp</item>
         <item name="android:paddingEnd">2dp</item>
         <item name="android:minWidth">0dp</item>
-        <item name="iconTint">@color/white</item>
         <item name="iconGravity">textStart</item>
         <item name="iconPadding">2dp</item>
         <item name="iconSize">14dp</item>
-    </style>
-    
-    <!-- Custom Rounded Corner Shapes -->
-    <style name="ShapeAppearance.App.SmallComponent" parent="ShapeAppearance.Material3.SmallComponent">
-        <item name="cornerFamily">rounded</item>
-        <item name="cornerSize">12dp</item>
-    </style>
-    
-    <style name="ShapeAppearance.App.MediumComponent" parent="ShapeAppearance.Material3.MediumComponent">
-        <item name="cornerFamily">rounded</item>
-        <item name="cornerSize">16dp</item>
-    </style>
-    
-    <style name="ShapeAppearance.App.LargeComponent" parent="ShapeAppearance.Material3.LargeComponent">
-        <item name="cornerFamily">rounded</item>
-        <item name="cornerSize">24dp</item>
-    </style>
-    
-    <!-- Cute Button Style -->
-    <style name="Widget.App.Button" parent="Widget.Material3.Button">
-        <item name="cornerRadius">20dp</item>
-        <item name="android:textAllCaps">false</item>
-        <item name="android:paddingTop">12dp</item>
-        <item name="android:paddingBottom">12dp</item>
     </style>
 </resources>
