@@ -19,8 +19,8 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import com.google.android.material.button.MaterialButton
 import com.kuroshimira.nyanpasu.R
+import com.kuroshimira.nyanpasu.search.SearchScoring
 import com.kuroshimira.nyanpasu.databinding.ActivityMainBinding
-import com.kuroshimira.nyanpasu.wallpaper.WallpaperFiles
 import com.kuroshimira.nyanpasu.wallpaper.WallpaperHistory
 import com.kuroshimira.nyanpasu.wallpaper.WallpaperPrefs
 import kotlinx.coroutines.CoroutineScope
@@ -37,7 +37,7 @@ class WallpaperUiController(
     private val activity: AppCompatActivity,
     private val binding: ActivityMainBinding,
     private val scope: CoroutineScope,
-    private val previewState: PreviewController.State,
+    private val previewState: WallpaperPreviewState,
     private val preview: () -> PreviewController,
     private val onFirstLaunchComplete: () -> Unit,
 ) {
@@ -71,15 +71,20 @@ class WallpaperUiController(
         }
     }
 
-    fun updateKaomoji(progress: Int) {
-        binding.tvStyleDesc.text =
-            when (progress) {
-                in 0..20 -> "( ˶˘ ³˘)🍬"
-                in 21..40 -> "(｡•́‿•́｡)✨"
-                in 80..100 -> "(⁄ ⁄>⁄ ▽ ⁄<⁄ ⁄)💋"
-                in 60..79 -> "(¬‿¬)🍷"
-                else -> "(・_・)🎲"
-            }
+    fun showArtworkPreferences(progress: Int) {
+        val selectedId = binding.toggleGroupMode.checkedButtonId
+        val choices = listOf(binding.btnModeSafe, binding.btnModeMix, binding.btnModeR18)
+        val selected = choices.firstOrNull { it.id == selectedId } ?: return
+        for (button in choices) {
+            val checked = button === selected
+            if (checked != (button.icon != null)) button.setIconResource(if (checked) R.drawable.ic_check_bold else 0)
+        }
+        val style = when (SearchScoring.styleBand(progress)) {
+            SearchScoring.StyleBand.SMALL -> R.string.style_small
+            SearchScoring.StyleBand.NEUTRAL -> R.string.style_neutral
+            SearchScoring.StyleBand.LARGE -> R.string.style_large
+        }
+        binding.tvStyleDesc.text = activity.getString(R.string.artwork_preferences, selected.text, activity.getString(style), progress)
     }
 
     fun updateToggleButtons() {
@@ -136,14 +141,8 @@ class WallpaperUiController(
     }
 
     fun saveCurrentToGallery() {
-        val lockFile = WallpaperFiles.lockFile(activity)
-        val file =
-            when {
-                previewState.isPreviewingHome -> WallpaperFiles.homeFile(activity)
-                lockFile.exists() && lockFile.length() > 0L -> lockFile
-                else -> WallpaperFiles.homeFile(activity)
-            }
-        if (!file.exists()) {
+        val file = preview().displayedFile()
+        if (file == null) {
             toast(R.string.toast_nothing_to_save, Toast.LENGTH_SHORT)
             return
         }

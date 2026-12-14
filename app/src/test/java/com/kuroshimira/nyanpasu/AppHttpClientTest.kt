@@ -53,6 +53,19 @@ class AppHttpClientTest {
     }
 
     @Test
+    fun wallpaperRequestCannotRedirectToPreviewOnlyCdn() {
+        val initial = Request.Builder().url("https://w.wallhaven.cc/full/q2/wallhaven-q2wxm7.jpg").build()
+        var requests = 0
+        assertThrows(IOException::class.java) {
+            AppHttpClient.executeAllowedImageRedirects(initial) { request ->
+                requests++
+                response(request, 302, "https://th.wallhaven.cc/orig/q2/q2wxm7.jpg")
+            }
+        }
+        assertEquals(1, requests)
+    }
+
+    @Test
     fun requestLogLabel_neverContainsQueryOrUserTag() {
         val label =
             AppHttpClient.requestHost(

@@ -3,11 +3,13 @@ package com.kuroshimira.nyanpasu.ui
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LiveData
 import androidx.work.Data
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import com.kuroshimira.nyanpasu.R
 import com.kuroshimira.nyanpasu.databinding.ActivityMainBinding
+import com.kuroshimira.nyanpasu.wallpaper.WallpaperApplyResult
 import com.kuroshimira.nyanpasu.wallpaper.WallpaperPrefs
 import com.kuroshimira.nyanpasu.wallpaper.WallpaperWriteGuard
 import com.kuroshimira.nyanpasu.work.PrefetchCoordinator
@@ -15,13 +17,14 @@ import com.kuroshimira.nyanpasu.work.WallpaperJobOutcome
 import com.kuroshimira.nyanpasu.work.WallpaperWorkNames
 import com.kuroshimira.nyanpasu.work.WallpaperWorkObserver
 import kotlinx.coroutines.CoroutineScope
+import java.util.UUID
 
 /** MainActivity 的 WorkManager / 预取 / Refresh  wiring，减轻 Activity 体积。 */
 internal class MainActivityWorkBindings(
     private val activity: AppCompatActivity,
     private val binding: ActivityMainBinding,
     private val scope: CoroutineScope,
-    private val previewState: PreviewController.State,
+    private val previewState: WallpaperPreviewState,
     private val preview: () -> PreviewController,
     private val statusHint: () -> StatusHintController,
     private val workInputBuilder: (isUrgent: Boolean, prefetchSlot: String, complementLockOnly: Boolean) -> Data,
@@ -34,6 +37,7 @@ internal class MainActivityWorkBindings(
         private set
     lateinit var workObserver: WallpaperWorkObserver
         private set
+    private var previewProgress: LiveData<WorkInfo?>? = null
 
     fun wire(owner: LifecycleOwner) {
         refreshWork =
@@ -43,7 +47,27 @@ internal class MainActivityWorkBindings(
                 workObserver = { workObserver },
                 callbacks =
                     object : RefreshWorkController.Callbacks {
-                        override fun isFinishing(): Boolean = activity.isFinishing
+                        override fun isFinishing(): Boolean = activity.isFinishing || activity.isDestroyed
+                        override fun onManualRefreshStarted(id: UUID, generation: Long) {
+                            statusHint().beginManualRefresh()
+                            preview().beginManualPreview(id, generation)
+                            previewProgress?.removeObservers(owner)
+                            // Only this ordered, per-request stream may offer pictures. The
+                            // aggregate onResume query can arrive behind newer candidate updates.
+                            previewProgress = WorkManager.getInstance(activity).getWorkInfoByIdLiveData(id).also { live ->
+                                live.observe(owner) { info ->
+                                    if (info?.state == WorkInfo.State.RUNNING && info.id == id) {
+                                        preview().manualPreviewProgress(id, info.progress)
+                                    }
+                                }
+                            }
+                        }
+                        override fun onManualRefreshEnded(id: UUID, applied: WallpaperApplyResult?) {
+                            previewProgress?.removeObservers(owner)
+                            previewProgress = null
+                            val accepted = if (previewState.isPreviewingHome) applied?.homeOk else applied?.lockOk
+                            preview().finishManualPreview(id, accepted == true)
+                        }
 
                         override fun buildWorkInput(
                             isUrgent: Boolean,
@@ -51,27 +75,16 @@ internal class MainActivityWorkBindings(
                             complementLockOnly: Boolean,
                         ) = workInputBuilder(isUrgent, prefetchSlot, complementLockOnly)
 
-                        override fun manualFailureMessage(outcome: WallpaperJobOutcome): String =
-                            when {
-                                outcome.failureKind == com.kuroshimira.nyanpasu.work.WallpaperFailureKind.NO_MATCH ->
-                                    activity.getString(R.string.error_no_results)
-                                outcome.failureKind == com.kuroshimira.nyanpasu.work.WallpaperFailureKind.NETWORK ->
-                                    activity.getString(R.string.error_network)
-                                outcome.isPreApplyFailure() ->
-                                    activity.getString(R.string.toast_download_failed)
-                                outcome.applyResult.homeOk &&
-                                    (outcome.lockSearchFailed || outcome.lockDownloadFailed ||
-                                        outcome.applyResult.lockFailed) ->
-                                    activity.getString(R.string.error_apply_lock_failed)
-                                outcome.applyResult.homeOk ->
-                                    activity.getString(R.string.error_apply_generic)
-                                else ->
-                                    activity.getString(R.string.toast_download_failed)
-                            }
+                        override fun onManualRefreshInterrupted() =
+                            statusHint().showManualFailure(activity.getString(R.string.refresh_interrupted))
 
-                        override fun onManualUrgentSuccess() {
-                            previewState.isPreviewingHome = true
+                        private fun showAcceptedPreview(outcome: WallpaperJobOutcome) {
+                            previewState.isPreviewingHome = outcome.applyResult.homeOk
                             preview().loadPreview()
+                        }
+
+                        override fun onManualUrgentSuccess(outcome: WallpaperJobOutcome) {
+                            showAcceptedPreview(outcome)
                             statusHint().clear()
                             Toast.makeText(
                                 activity,
@@ -82,18 +95,18 @@ internal class MainActivityWorkBindings(
                         }
 
                         override fun onManualUrgentFailure(outcome: WallpaperJobOutcome) {
-                            if (outcome.applyResult.homeOk) {
-                                previewState.isPreviewingHome = true
-                                preview().loadPreview()
-                            }
+                            statusHint().showManualFailure(activity.refreshFailureMessage(outcome))
+                            if (outcome.hasAcceptedTarget) showAcceptedPreview(outcome)
                         }
 
-                        override fun onBackgroundUrgentFinished(succeeded: Boolean) {
-                            if (succeeded) {
-                                previewState.isPreviewingHome = true
-                                preview().loadPreview()
+                        override fun onBackgroundUrgentFinished(outcome: WallpaperJobOutcome) {
+                            if (outcome.hasAcceptedTarget) showAcceptedPreview(outcome)
+                            if (outcome.ok) {
                                 statusHint().clear()
                                 syncStoredWallpapersToSystem()
+                            } else if (outcome.hasAcceptedTarget) {
+                                statusHint().show(activity.refreshFailureMessage(outcome))
+                                return
                             }
                             reconcileDualWallpaperUi()
                         }
@@ -110,11 +123,9 @@ internal class MainActivityWorkBindings(
                             }
                         }
 
-                        override fun onAutoApplyFinished(succeeded: Boolean) {
-                            if (succeeded) {
-                                previewState.isPreviewingHome = true
-                                preview().loadPreview()
-                            }
+                        override fun onAutoApplyFinished(outcome: WallpaperJobOutcome) {
+                            showAcceptedPreview(outcome)
+                            if (outcome.ok) statusHint().clear() else statusHint().show(activity.refreshFailureMessage(outcome))
                         }
 
                         override fun refillPrefetchSlots() =
@@ -138,8 +149,8 @@ internal class MainActivityWorkBindings(
                             refreshWork.tryEnqueueLockComplement()
                         }
 
-                        override fun reloadPreview() {
-                            previewState.isPreviewingHome = true
+                        override fun reloadPreview(homeAccepted: Boolean) {
+                            previewState.isPreviewingHome = homeAccepted
                             preview().loadPreview()
                         }
 
@@ -186,7 +197,7 @@ internal class MainActivityWorkBindings(
                         override fun onApplyUrgentFinished(succeeded: Boolean, info: WorkInfo) =
                             refreshWork.handleApplyUrgentFinished(succeeded, info)
                         override fun onAutoApplyFinished(succeeded: Boolean, info: WorkInfo) =
-                            refreshWork.handleAutoApplyFinished(succeeded, info)
+                            refreshWork.handleAutoApplyFinished(info)
                         override fun onComplementFinished(succeeded: Boolean, info: WorkInfo) =
                             refreshWork.handleComplementFinished(succeeded, info)
                     },

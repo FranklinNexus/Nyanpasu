@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import androidx.work.WorkManager
+import com.kuroshimira.nyanpasu.work.BackgroundPrefetchScheduler
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -15,6 +16,9 @@ import kotlinx.coroutines.launch
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val appContext = context.applicationContext
+        val upgradeRefill =
+            if (intent?.action == Intent.ACTION_MY_PACKAGE_REPLACED) BackgroundPrefetchScheduler.refillDualAfterUpgrade(appContext)
+            else null
         val result =
             when (intent?.action) {
                 Intent.ACTION_BOOT_COMPLETED -> {
@@ -35,16 +39,21 @@ class BootReceiver : BroadcastReceiver() {
                 ScheduleResult.PERIODIC -> AutoWallpaperScheduler.WORK_PERIODIC
                 ScheduleResult.DAILY_FALLBACK_CHAIN -> AutoWallpaperScheduler.WORK_DAILY_CHAIN
                 else -> null
-            } ?: return
+            }
+        if (uniqueWorkName == null && upgradeRefill == null) return
 
         val pendingResult = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
                 // The query is queued after enqueueUniqueWork on WorkManager's serial executor,
                 // providing a bounded persistence barrier before the broadcast is released.
-                WorkManager.getInstance(appContext)
-                    .getWorkInfosForUniqueWork(uniqueWorkName)
-                    .get(PERSIST_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                if (uniqueWorkName != null) {
+                    WorkManager.getInstance(appContext)
+                        .getWorkInfosForUniqueWork(uniqueWorkName)
+                        .get(PERSIST_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                } else {
+                    upgradeRefill?.result?.get(PERSIST_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                }
             } catch (e: Exception) {
                 Log.w(TAG, "Timed out waiting for restored schedule=$uniqueWorkName", e)
             } finally {

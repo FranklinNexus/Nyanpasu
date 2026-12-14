@@ -49,27 +49,34 @@ object AutoUpdateNotifier {
     }
 
     fun showJobResult(context: Context, outcome: WallpaperJobOutcome) {
+        val receipt = AutoResult.from(outcome) ?: return
+        LastAutoUpdate.save(WallpaperPrefs.prefs(context), receipt)
         when {
-            !outcome.ok && !outcome.applyResult.homeOk ->
-                showFailure(context)
-            outcome.ok && outcome.applyResult.fullySucceeded &&
+            outcome.superseded -> return
+            outcome.ok && outcome.hasAcceptedTarget &&
                 !outcome.lockSearchFailed && !outcome.lockDownloadFailed ->
                 showSuccess(context)
+            outcome.failureKind == com.kuroshimira.nyanpasu.work.WallpaperFailureKind.PREVIEW ->
+                showPartialFailure(context, R.string.error_preview_save)
             outcome.applyResult.homeOk && (outcome.applyResult.lockFailed ||
                 outcome.lockSearchFailed || outcome.lockDownloadFailed) ->
                 showPartialLockFailure(context)
+            outcome.applyResult.lockOk && !outcome.applyResult.homeOk ->
+                showPartialFailure(context, R.string.error_apply_home_failed)
             else ->
-                showFailure(context)
+                notifyFailure(context, receipt.label)
         }
     }
 
-    fun showPartialLockFailure(context: Context) {
+    fun showPartialLockFailure(context: Context) = showPartialFailure(context, R.string.notification_lock_partial)
+
+    private fun showPartialFailure(context: Context, message: Int) {
         if (!canNotify(context)) return
         ensureChannel(context)
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(context.getString(R.string.notification_title))
-            .setContentText(context.getString(R.string.notification_lock_partial))
+            .setContentText(context.getString(message))
             .setContentIntent(openAppPendingIntent(context))
             .setAutoCancel(true)
             .build()
@@ -77,13 +84,18 @@ object AutoUpdateNotifier {
     }
 
     fun showFailure(context: Context) {
+        LastAutoUpdate.save(WallpaperPrefs.prefs(context), AutoResult.FAILED)
+        notifyFailure(context, AutoResult.FAILED.label)
+    }
+
+    private fun notifyFailure(context: Context, message: Int) {
         recordFailure(context)
         if (!canNotify(context)) return
         ensureChannel(context)
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(context.getString(R.string.status_error))
-            .setContentText(context.getString(R.string.error_download_failed))
+            .setContentText(context.getString(message))
             .setContentIntent(openAppPendingIntent(context))
             .setAutoCancel(true)
             .build()

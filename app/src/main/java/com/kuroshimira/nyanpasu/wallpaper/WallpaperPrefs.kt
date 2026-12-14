@@ -1,6 +1,8 @@
-﻿package com.kuroshimira.nyanpasu.wallpaper
+package com.kuroshimira.nyanpasu.wallpaper
 import com.kuroshimira.nyanpasu.R
 
+import com.kuroshimira.nyanpasu.network.WallpaperImageIdentity
+import com.kuroshimira.nyanpasu.network.WallpaperRenditions
 import android.content.Context
 import android.content.SharedPreferences
 import java.security.MessageDigest
@@ -34,7 +36,14 @@ object WallpaperPrefs {
     const val KEY_BUFFER_URL_B = "BUFFER_URL_B"
     const val KEY_BUFFER_FP_A = "BUFFER_FP_A"
     const val KEY_BUFFER_FP_B = "BUFFER_FP_B"
-    const val RECENT_URL_MAX = 8
+    const val KEY_BUFFER_IMAGE_HASH_A = "BUFFER_IMAGE_HASH_A"
+    const val KEY_BUFFER_IMAGE_HASH_B = "BUFFER_IMAGE_HASH_B"
+    const val KEY_RECENT_IMAGE_HASHES = "RECENT_IMAGE_HASHES"
+    private const val KEY_LINKED_PIXIV = "LINKED_PIXIV_SOURCES"
+    // Roughly 17 months of images at a six-hour update cadence.
+    const val RECENT_URL_MAX = 2_048
+    // A single displayed artwork can have two signatures (sample and accepted HD).
+    private const val RECENT_FINGERPRINT_MAX = RECENT_URL_MAX * 2
     const val MAX_TAG_COUNT = 12
     const val MAX_TAG_LENGTH = 80
     const val KEY_FIRST_LAUNCH = "IS_FIRST_LAUNCH"
@@ -48,6 +57,7 @@ object WallpaperPrefs {
     const val KEY_ACTIVE_COMPLEMENT_STARTED_AT = "ACTIVE_COMPLEMENT_STARTED_AT"
     const val KEY_LAST_SYSTEM_APPLY_STAMP = "LAST_SYSTEM_APPLY_STAMP"
     const val KEY_LAST_SYSTEM_TARGET_FINGERPRINT = "LAST_SYSTEM_TARGET_FINGERPRINT"
+    private const val KEY_UNSAVED_PREVIEW = "UNSAVED_PREVIEW"
     const val KEY_MANUAL_REFRESH_GENERATION = "MANUAL_REFRESH_GENERATION"
     const val KEY_AUTO_SCHEDULE_GENERATION = "AUTO_SCHEDULE_GENERATION"
     private const val DUAL_COMPLEMENT_COOLDOWN_MS = 120_000L
@@ -237,10 +247,73 @@ object WallpaperPrefs {
 
     /** Refresh / 自动换壁纸搜索时排除近期已用过的图源（含当前主屏 URL）。 */
     fun recentUrlsForDedup(prefs: SharedPreferences): Set<String> {
+        val recent = displayedUrls(prefs)
+        readBufferSourceUrl(prefs, "a")?.let { recent.add(it) }
+        readBufferSourceUrl(prefs, "b")?.let { recent.add(it) }
+        return withLinkedPixiv(prefs, recent)
+    }
+
+    /** 已应用图片单独计入长期历史；待应用槽参加搜索去重。 */
+    fun recentAppliedUrlsForDedup(prefs: SharedPreferences): Set<String> = withLinkedPixiv(prefs, displayedUrls(prefs))
+
+    private fun displayedUrls(prefs: SharedPreferences): MutableSet<String> {
         val recent = readRecentFetchedUrlsList(prefs).toMutableSet()
         readHomeSourceUrl(prefs).takeIf { it.isNotEmpty() }?.let { recent.add(it) }
         return recent
     }
+
+    private fun readLinkedPixiv(prefs: SharedPreferences): MutableMap<String, String> =
+        prefs.getStringSet(KEY_LINKED_PIXIV, null).orEmpty().mapNotNull {
+            val parts = it.split('\n', limit = 2)
+            if (parts.size == 2) parts[0] to parts[1] else null
+        }.toMap().toMutableMap()
+
+    private fun withLinkedPixiv(prefs: SharedPreferences, urls: MutableSet<String>): Set<String> {
+        val linked = readLinkedPixiv(prefs)
+        if (linked.isNotEmpty()) urls.addAll(urls.mapNotNull { linked[WallpaperImageIdentity.dedupeKey(it)] })
+        return urls
+    }
+
+    /** Keep a provider's explicit file→work link even if the process dies before a prepared slot is consumed.
+     * Links themselves are not receipts: only the identities of currently seen/reserved files get excluded. */
+    private fun rememberLinkedPixiv(prefs: SharedPreferences, editor: SharedPreferences.Editor, url: String) {
+        val key = WallpaperImageIdentity.dedupeKey(url)
+        val pixiv = WallpaperImageIdentity.linkedPixivForKey(key) ?: return
+        val linked = readLinkedPixiv(prefs)
+        if (linked.put(key, pixiv) == pixiv) return
+        if (linked.size > RECENT_URL_MAX + 2) {
+            val keep = (displayedUrls(prefs) + listOfNotNull(readBufferSourceUrl(prefs, "a"), readBufferSourceUrl(prefs, "b"), url))
+                .mapTo(HashSet(), WallpaperImageIdentity::dedupeKey)
+            linked.keys.retainAll(keep)
+        }
+        editor.putStringSet(KEY_LINKED_PIXIV, linked.mapTo(HashSet()) { "${it.key}\n${it.value}" })
+    }
+
+    fun readRecentImageFingerprints(prefs: SharedPreferences): Set<WallpaperImageFingerprint> =
+        prefs.getString(KEY_RECENT_IMAGE_HASHES, "")
+            ?.split('|')
+            ?.mapNotNull(WallpaperImageFingerprint::decode)
+            ?.toSet()
+            ?: emptySet()
+
+    fun appendRecentImageFingerprint(prefs: SharedPreferences, fingerprint: WallpaperImageFingerprint) {
+        val encoded = fingerprint.encode()
+        val hashes =
+            prefs.getString(KEY_RECENT_IMAGE_HASHES, "")
+                ?.split('|')
+                ?.filter { it.isNotBlank() }
+                ?.toMutableList()
+                ?: mutableListOf()
+        hashes.remove(encoded)
+        hashes.add(encoded)
+        while (hashes.size > RECENT_FINGERPRINT_MAX) hashes.removeAt(0)
+        prefs.edit().putString(KEY_RECENT_IMAGE_HASHES, hashes.joinToString("|")).apply()
+    }
+
+    fun isRecentImageFingerprint(
+        fingerprint: WallpaperImageFingerprint,
+        recent: Collection<WallpaperImageFingerprint>,
+    ): Boolean = recent.any(fingerprint::isNear)
 
     fun readHomeSourceUrl(prefs: SharedPreferences): String =
         prefs.getString(KEY_HOME_SOURCE_URL, "")?.trim().orEmpty()
@@ -256,12 +329,14 @@ object WallpaperPrefs {
 
     fun appendRecentFetchedUrl(prefs: SharedPreferences, url: String) {
         if (url.isBlank()) return
-        val list = readRecentFetchedUrlsList(prefs).toMutableList()
-        list.remove(url)
-        list.add(url)
-        while (list.size > RECENT_URL_MAX) list.removeAt(0)
+        // Old url: aliases count as one displayed work even at the eviction boundary.
+        val list = LinkedHashSet<String>()
+        fun touch(key: String) { list.remove(key); list.add(key) }
+        readRecentFetchedUrlsList(prefs).forEach { touch(WallpaperImageIdentity.dedupeKey(it)) }
+        touch(WallpaperImageIdentity.dedupeKey(url))
         prefs.edit()
-            .putString(KEY_RECENT_FETCHED_URLS, list.joinToString("|"))
+            .putString(KEY_RECENT_FETCHED_URLS, list.drop((list.size - RECENT_URL_MAX).coerceAtLeast(0)).joinToString("|"))
+            .also { rememberLinkedPixiv(prefs, it, url) }
             .remove(KEY_LAST_FETCHED_URL)
             .apply()
     }
@@ -271,6 +346,8 @@ object WallpaperPrefs {
             .remove(KEY_RECENT_FETCHED_URLS)
             .remove(KEY_LAST_FETCHED_URL)
             .remove(KEY_HOME_SOURCE_URL)
+            .remove(KEY_RECENT_IMAGE_HASHES)
+            .remove(KEY_LINKED_PIXIV)
             .apply()
     }
 
@@ -313,14 +390,30 @@ object WallpaperPrefs {
         slot: String,
         url: String,
         fingerprint: String? = null,
+        imageFingerprint: WallpaperImageFingerprint? = null,
+        upgrade: WallpaperRenditions.Upgrade? = null,
     ) {
         if (url.isBlank()) return
         val editor = prefs.edit().putString(bufferUrlKey(slot), url)
-        if (fingerprint != null) {
-            editor.putString(bufferFingerprintKey(slot), fingerprint)
-        }
+        rememberLinkedPixiv(prefs, editor, url)
+        val key = bufferUpgradeKey(slot)
+        if (upgrade == null) editor.remove(key) else editor.putString(key,
+            "${upgrade.sampleWidth}\n${upgrade.sampleHeight}\n${upgrade.url}")
+        // Missing metadata belongs to this slot's new file. Never inherit the previous file's hash.
+        editor.putString(bufferFingerprintKey(slot), fingerprint)
+        editor.putString(bufferImageFingerprintKey(slot), imageFingerprint?.encode())
         editor.apply()
     }
+
+    internal fun readBufferUpgrade(prefs: SharedPreferences, slot: String): WallpaperRenditions.Upgrade? {
+        val parts = prefs.getString(bufferUpgradeKey(slot), null)?.split('\n', limit = 3) ?: return null
+        if (parts.size != 3) return null
+        val width = parts[0].toIntOrNull() ?: return null
+        val height = parts[1].toIntOrNull() ?: return null
+        return WallpaperRenditions.Upgrade(parts[2], width, height).takeIf { WallpaperRenditions.isWallpaperSize(width, height) }
+    }
+
+    private fun bufferUpgradeKey(slot: String) = "BUFFER_UPGRADE_" + if (slot == "b") "B" else "A"
 
     fun readBufferSourceUrl(prefs: SharedPreferences, slot: String): String? =
         prefs.getString(bufferUrlKey(slot), null)?.takeIf { it.isNotBlank() }
@@ -328,12 +421,18 @@ object WallpaperPrefs {
     fun readBufferFingerprint(prefs: SharedPreferences, slot: String): String? =
         prefs.getString(bufferFingerprintKey(slot), null)?.takeIf { it.isNotBlank() }
 
+    fun readBufferImageFingerprint(prefs: SharedPreferences, slot: String): WallpaperImageFingerprint? =
+        prefs.getString(bufferImageFingerprintKey(slot), null)?.let(WallpaperImageFingerprint::decode)
+
     fun clearBufferSourceUrls(prefs: SharedPreferences) {
         prefs.edit()
             .remove(KEY_BUFFER_URL_A)
             .remove(KEY_BUFFER_URL_B)
             .remove(KEY_BUFFER_FP_A)
             .remove(KEY_BUFFER_FP_B)
+            .remove(bufferUpgradeKey("a")).remove(bufferUpgradeKey("b"))
+            .remove(KEY_BUFFER_IMAGE_HASH_A)
+            .remove(KEY_BUFFER_IMAGE_HASH_B)
             .apply()
     }
 
@@ -341,6 +440,8 @@ object WallpaperPrefs {
         prefs.edit()
             .remove(bufferUrlKey(slot))
             .remove(bufferFingerprintKey(slot))
+            .remove(bufferUpgradeKey(slot))
+            .remove(bufferImageFingerprintKey(slot))
             .apply()
     }
 
@@ -349,6 +450,9 @@ object WallpaperPrefs {
 
     private fun bufferFingerprintKey(slot: String): String =
         if (slot == "b") KEY_BUFFER_FP_B else KEY_BUFFER_FP_A
+
+    private fun bufferImageFingerprintKey(slot: String): String =
+        if (slot == "b") KEY_BUFFER_IMAGE_HASH_B else KEY_BUFFER_IMAGE_HASH_A
 
     private fun StringBuilder.appendFingerprintField(value: String) {
         append(value.length).append(':').append(value).append('|')
@@ -365,7 +469,9 @@ object WallpaperPrefs {
         return home > 0 || lock > 0
     }
 
-    private const val PREFETCH_SCHEMA_VERSION = 4
+    // Older prepared images never went through the source-metadata exclusions.
+    // Invalidate the queue, while preserving displayed artwork, user settings and seen history.
+    private const val PREFETCH_SCHEMA_VERSION = 6
 
     fun setPendingAutoFailure(prefs: SharedPreferences, pending: Boolean) {
         prefs.edit().putBoolean(KEY_PENDING_AUTO_FAILURE, pending).apply()
@@ -459,6 +565,8 @@ object WallpaperPrefs {
             return false
         }
         val expectedTarget = systemTargetFingerprint(homeState, lockState)
+        // A failed cache write left these exact files older than what the OS is displaying.
+        if (prefs.getString(KEY_UNSAVED_PREVIEW, null) == previewSnapshot(context, homeState, lockState)) return false
         if (prefs.getString(KEY_LAST_SYSTEM_TARGET_FINGERPRINT, null) != expectedTarget) {
             return true
         }
@@ -476,8 +584,22 @@ object WallpaperPrefs {
     fun systemTargetFingerprint(homeState: Int, lockState: Int): String =
         "v1:${homeState.coerceIn(0, 2)}:${lockState.coerceIn(0, 2)}"
 
+    internal fun previewSnapshot(context: Context, home: Int, lock: Int): String {
+        fun version(file: java.io.File) = if (file.isFile) "${file.length()}:${file.lastModified()}" else "-"
+        return listOf(
+            systemTargetFingerprint(home, lock),
+            if (home > 0) version(WallpaperFiles.homeFile(context)) else "-",
+            if (lock > 0) version(WallpaperFiles.lockFile(context)) else "-",
+        ).joinToString("|")
+    }
+
+    internal fun markPreviewUnsaved(context: Context, home: Int, lock: Int) {
+        prefs(context).edit().putString(KEY_UNSAVED_PREVIEW, previewSnapshot(context, home, lock)).apply()
+    }
+
     fun markSystemSynced(context: Context, homeState: Int, lockState: Int) {
         prefs(context).edit()
+            .remove(KEY_UNSAVED_PREVIEW)
             .putLong(KEY_LAST_SYSTEM_APPLY_STAMP, System.currentTimeMillis())
             .putString(
                 KEY_LAST_SYSTEM_TARGET_FINGERPRINT,

@@ -21,7 +21,10 @@
     <string name="mode_pure">Pure ☁️</string>
     <string name="mode_mix">Mix 🎲</string>
     <string name="mode_nsfw">NSFW 🔥</string>
-    <string name="style_default_face">( ˶˘ ³˘)</string>
+    <string name="style_small">造型偏纤细</string>
+    <string name="style_neutral">造型不限</string>
+    <string name="style_large">造型偏丰盈</string>
+    <string name="artwork_preferences">当前：%1$s · %2$s（%3$d/100）\n按作品标签屏蔽 AI 标注和夸张造型</string>
     
     <!-- View Indicators -->
     <string name="indicator_home">主屏预览</string>
@@ -36,7 +39,16 @@
     <string name="schedule_12h">Every 12 Hours</string>
     <string name="schedule_24h">Every 24 Hours</string>
     <string name="schedule_dialog_title">Refresh Frequency</string>
+    <string name="schedule_with_receipt">%1$s\n上次自动更新：%2$s · %3$s</string>
+    <string name="auto_result_updated">已换新图</string>
+    <string name="auto_result_partial">仅部分屏幕已更新</string>
+    <string name="auto_result_offline">未联网，保留原壁纸</string>
+    <string name="auto_result_no_match">未找到符合条件的新图</string>
+    <string name="auto_result_timeout">图源响应超时</string>
+    <string name="auto_result_download">图片下载失败</string>
+    <string name="auto_result_failed">换图失败</string>
     <string name="schedule_auto_label">Auto: %1$s ▾</string>
+    <string name="schedule_off_label">Auto off · %1$s ▾</string>
     <string name="schedule_default_label">Auto: Daily 7:00 AM ▾</string>
     
     <!-- Tag Input -->
@@ -52,6 +64,9 @@
     <string name="status_refilling">Refilling… 📦</string>
     <string name="status_summoning">Summoning… ⌛</string>
     <string name="status_searching">Searching…</string>
+    <string name="status_quick_preview">候选小图 · 尚未确认换图\n正在加载同一作品的高清图</string>
+    <string name="status_quick_preview_home">主屏已更新 · 正在载入高清预览</string>
+    <string name="status_quick_preview_lock">锁屏已更新 · 正在载入高清预览</string>
     <string name="status_processing">Processing…</string>
     <string name="status_applying">Applying…</string>
     <string name="status_saving">Saving…</string>
@@ -101,9 +116,9 @@
     
     <!-- Mascot Responses -->
     <string name="mascot_greeting">Nyanpasu~ 👋</string>
-    <string name="mascot_safe_mode">Safe mode engaged! 🛡️</string>
-    <string name="mascot_mix_mode">Mix 模式：偏萌向，不含 explicit～ (⁄ ⁄•⁄ω⁄•⁄ ⁄)⁄</string>
-    <string name="mascot_nsfw_mode">Ahem… Adult mode on. 🔥</string>
+    <string name="mascot_safe_mode">已选 Pure ☁️</string>
+    <string name="mascot_mix_mode">已选 Mix 🎲</string>
+    <string name="mascot_nsfw_mode">已选 NSFW 🔥</string>
     
     <!-- Welcome Dialog -->
     <string name="welcome_title">Welcome to Nyanpasu! 🎉</string>
@@ -112,6 +127,7 @@
 
     <!-- Developer Dialog -->
     <string name="developer_title">Developer (´ ε ` )</string>
+    <string name="portrait_art_credit">备用插画：<a href="https://www.peppercarrot.com/en/artworks/artworks.html">Pepper&amp;Carrot © David Revoy</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></string>
     <string name="developer_message">Hello! (｡♥‿♥｡)\nThanks for using Nyanpasu~\n\nMade with ❤ by [KuroshiMira]\nA veteran otaku building dreams!\n\nWanna be friends? Let\'s grab coffee!\n(〃￣ω￣〃)\n\nProject: Nyanpasu Wallpaper\nVersion: %1$s\n\n(✧ω✧) Enjoy your Moe journey!</string>
     <string name="developer_btn_blog">My Blog</string>
     <string name="developer_btn_contact">Contact Me</string>
@@ -129,11 +145,32 @@
     
     <!-- Errors -->
     <string name="error_network">Network error. Please check your connection.</string>
+    <string name="refresh_last_attempt">上次 Refresh：%1$s</string>
+    <string name="refresh_result_reason">%1$s。%2$s</string>
+    <string name="refresh_result_both">主屏与锁屏已更新</string>
+    <string name="refresh_result_home">仅主屏已确认更新</string>
+    <string name="refresh_result_lock">仅锁屏已确认更新</string>
+    <string name="refresh_result_neither">壁纸未更新</string>
+    <string name="refresh_offline">未连接网络，请连接 Wi-Fi 或移动网络后再点 Refresh。</string>
+    <string name="refresh_source_timeout">图源响应超时，请稍后点 Refresh 重试。</string>
+    <string name="refresh_download_failed">图片未下载完成，图源可能已超时。请稍后点 Refresh 重试。</string>
+    <string name="refresh_lock_download_failed">锁屏图片未下载完成，图源可能已超时。请稍后点 Refresh 重试。</string>
+    <string name="refresh_no_match">没有找到符合当前筛选的新图。可稍后点 Refresh，或调整标签和造型偏好。</string>
+    <string name="refresh_no_lock_match">没有找到不同的锁屏图，试试减少标签后再点 Refresh。</string>
+    <string name="refresh_preview_failed">本地预览未保存完整，请检查可用空间后再点 Refresh。</string>
+    <string name="refresh_lock_rejected">锁屏未更新，请检查锁屏壁纸权限和杂志锁屏设置后再试。</string>
+    <string name="refresh_home_rejected">主屏未更新，请检查系统壁纸权限后再试。</string>
+    <string name="refresh_apply_failed">请检查系统是否允许更换壁纸，再点 Refresh 重试。</string>
+    <string name="refresh_need_target">请先开启 Home 或 Lock，再点 Refresh。</string>
+    <string name="refresh_interrupted">本次刷新没有返回结果，请再点一次 Refresh。</string>
+    <string name="preview_decode_failed">预览暂时无法显示</string>
     <string name="error_no_results">No results found. Try different tags?</string>
     <string name="error_download_failed">Download failed. Please try again.</string>
     <string name="error_wallpaper_sync_failed">Wallpaper sync failed</string>
     <string name="error_apply_both_failed">主屏与锁屏壁纸均未更新，请检查权限或关闭杂志锁屏。</string>
     <string name="error_apply_lock_failed">主屏已更新，锁屏壁纸未更新，请检查锁屏权限或杂志锁屏设置。</string>
+    <string name="error_apply_home_failed">锁屏已更新，主屏壁纸未更新，请检查更换壁纸权限。</string>
+    <string name="error_preview_save">系统已接受壁纸，但应用未能保存完整预览。</string>
     <string name="error_apply_generic">系统壁纸未更新，请检查是否允许更换壁纸或关闭系统杂志锁屏。</string>
     <string name="error_file_save">Failed to save file.</string>
     

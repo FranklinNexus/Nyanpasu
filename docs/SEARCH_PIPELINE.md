@@ -38,6 +38,8 @@ Danbooru -> Moe/Gelbooru ─────┘
 
 ## 质量规则
 
+进入图片质量排名前，先按作品的 AI 标识和标签排除明确标注为 AI、AI 辅助或极端人体比例的作品。普通体型标签、角色姓名与画师国籍不在排除范围。Lolicon 重试仍启用服务端 AI 过滤；Booru 的敏感分级必须有实质标签；Wallhaven 搜索列表省略标签时仅为候选补查同一作品详情。未标注的特征不会被当作已识别。
+
 所有 provider 使用 `SearchImageQuality`：
 
 - 拒绝 GIF、WebM、MP4、极低分辨率资源。

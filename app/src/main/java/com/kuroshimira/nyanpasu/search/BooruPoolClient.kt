@@ -1,7 +1,6 @@
 package com.kuroshimira.nyanpasu.search
 
 import android.util.Log
-import com.kuroshimira.nyanpasu.network.AppHttpClient
 import com.kuroshimira.nyanpasu.network.EndpointHealthTracker
 import com.kuroshimira.nyanpasu.network.WallpaperUrlPolicy
 import java.net.URI
@@ -45,7 +44,18 @@ object BooruPoolClient {
         "https://xbooru.com/index.php?page=dapi&s=post&q=index&json=1",
     )
 
-    suspend fun fetchMoebooru(tagCandidates: List<String>, r18Mode: Int): String {
+    suspend fun fetchMoebooru(
+        tagCandidates: List<String>,
+        r18Mode: Int,
+        acceptCandidate: (String) -> Boolean = { it.isNotEmpty() },
+    ): String = fetchMoebooru(tagCandidates, r18Mode, acceptCandidate, BooruPageSearch())
+
+    internal suspend fun fetchMoebooru(
+        tagCandidates: List<String>,
+        r18Mode: Int,
+        acceptCandidate: (String) -> Boolean,
+        pages: BooruPageSearch,
+    ): String {
         val sites =
             when (r18Mode) {
                 0 -> MOE_PURE
@@ -56,13 +66,24 @@ object BooruPoolClient {
             val query = tag.trim()
             if (query.isEmpty()) continue
             for (site in rankedMoeSites(sites)) {
-                fetchMoeJson(site.endpoint, query, site.ratingFilter, r18Mode)?.let { return it }
+                fetchMoeJson(site.endpoint, query, site.ratingFilter, r18Mode, acceptCandidate, pages)?.let { return it }
             }
         }
         return ""
     }
 
-    suspend fun fetchGelbooru(tagCandidates: List<String>, r18Mode: Int): String {
+    suspend fun fetchGelbooru(
+        tagCandidates: List<String>,
+        r18Mode: Int,
+        acceptCandidate: (String) -> Boolean = { it.isNotEmpty() },
+    ): String = fetchGelbooru(tagCandidates, r18Mode, acceptCandidate, BooruPageSearch())
+
+    internal suspend fun fetchGelbooru(
+        tagCandidates: List<String>,
+        r18Mode: Int,
+        acceptCandidate: (String) -> Boolean,
+        pages: BooruPageSearch,
+    ): String {
         val bases =
             when (r18Mode) {
                 0 -> GEL_PURE
@@ -73,7 +94,7 @@ object BooruPoolClient {
             val query = buildGelbooruTagQuery(tag, r18Mode)
             if (query.isEmpty()) continue
             for (base in EndpointHealthTracker.rank(bases)) {
-                fetchGelbooruJson(base, query, r18Mode)?.let { return it }
+                fetchGelbooruJson(base, query, r18Mode, acceptCandidate, pages)?.let { return it }
             }
         }
         return ""
@@ -124,12 +145,14 @@ object BooruPoolClient {
         tagQuery: String,
         filter: RatingFilter,
         r18Mode: Int,
+        acceptCandidate: (String) -> Boolean,
+        pages: BooruPageSearch,
     ): String? {
         return try {
-            val urlStr = "$endpoint?limit=24&tags=${encode(tagQuery)}"
-            val body = AppHttpClient.getString(urlStr) ?: return null
-            val arr = JSONArray(body)
-            pickMoeUrl(arr, filter, r18Mode)?.also {
+            val urlStr = "$endpoint?limit=$PAGE_SIZE&tags=${encode(tagQuery)}"
+            pages.find(urlStr, "page", firstPage = 1, pageSize = PAGE_SIZE) { arr ->
+                pickMoeUrl(arr, filter, r18Mode, acceptCandidate)
+            }?.also {
                 Log.d(TAG, "moe hit $endpoint")
             }
         } catch (e: CancellationException) {
@@ -140,11 +163,17 @@ object BooruPoolClient {
         }
     }
 
-    private fun pickMoeUrl(arr: JSONArray, filter: RatingFilter, r18Mode: Int): String? {
+    private fun pickMoeUrl(
+        arr: JSONArray,
+        filter: RatingFilter,
+        r18Mode: Int,
+        acceptCandidate: (String) -> Boolean,
+    ): String? {
         val ranked = ArrayList<Pair<String, Int>>()
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
             val rt = normalizeMoeRating(o.optString("rating", ""))
+            if (!TasteFilter.allows(o, requireTags = rt != "safe")) continue
             when (filter) {
                 RatingFilter.SAFE_ONLY -> if (rt != "safe") continue
                 RatingFilter.EXPLICIT_ONLY -> if (rt != "explicit") continue
@@ -176,7 +205,10 @@ object BooruPoolClient {
                         ),
                     ),
                 ) ?: continue
-            ranked.add(best.url to (SearchImageQuality.score(best) ?: continue))
+            if (acceptCandidate(best.url)) {
+                ranked.add(best.url to (SearchImageQuality.score(best) ?: continue))
+                rememberBooruRenditions(o, best)
+            }
         }
         if (ranked.isEmpty()) return null
         val bestScore = ranked.maxOf { it.second }
@@ -184,12 +216,21 @@ object BooruPoolClient {
         return pool[Random.nextInt(pool.size)].first
     }
 
-    private suspend fun fetchGelbooruJson(base: String, tag: String, r18Mode: Int): String? {
+    private suspend fun fetchGelbooruJson(
+        base: String,
+        tag: String,
+        r18Mode: Int,
+        acceptCandidate: (String) -> Boolean,
+        pages: BooruPageSearch,
+    ): String? {
         return try {
-            val urlStr = "$base&tags=${encode(tag)}&limit=24"
-            val body = AppHttpClient.getString(urlStr) ?: return null
-            val arr = JSONArray(body)
-            pickGelUrl(arr, r18Mode, sourceBase = base)?.also {
+            val urlStr = "$base&tags=${encode(tag)}&limit=$PAGE_SIZE"
+            pages.find(
+                urlStr, "pid", firstPage = 0, pageSize = PAGE_SIZE,
+                selection = r18Mode.toString(), readPosts = ::readGelPosts,
+            ) { arr ->
+                pickGelUrl(arr, r18Mode, sourceBase = base, acceptCandidate = acceptCandidate)
+            }?.also {
                 Log.d(TAG, "gel hit $base")
             }
         } catch (e: CancellationException) {
@@ -200,12 +241,23 @@ object BooruPoolClient {
         }
     }
 
+    private fun readGelPosts(body: String): JSONArray {
+        val json = body.trim()
+        if (json == "null") return JSONArray()
+        if (!json.startsWith("{")) return JSONArray(json)
+        val envelope = JSONObject(json)
+        envelope.optJSONArray("post")?.let { return it }
+        // Some DAPI versions omit "post" for a valid empty page; preserve real API errors.
+        if (envelope.optJSONObject("@attributes")?.optInt("count", -1) == 0) return JSONArray()
+        return envelope.getJSONArray("post")
+    }
+
     private fun moeRatingAllowed(rating: String, r18Mode: Int): Boolean {
         val rt = normalizeMoeRating(rating)
         return when (r18Mode) {
             0 -> rt == "safe"
-            1 -> rt != "safe"
-            else -> rt != "explicit"
+            1 -> rt == "questionable" || rt == "explicit"
+            else -> rt == "safe" || rt == "questionable"
         }
     }
 
@@ -237,11 +289,14 @@ object BooruPoolClient {
         arr: JSONArray,
         r18Mode: Int,
         sourceBase: String = "",
+        acceptCandidate: (String) -> Boolean = { it.isNotEmpty() },
     ): String? {
         val ranked = ArrayList<Pair<String, Int>>()
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
-            if (!gelRatingAllowed(o.optString("rating", ""), r18Mode)) continue
+            val rating = o.optString("rating", "")
+            if (!gelRatingAllowed(rating, r18Mode) ||
+                !TasteFilter.allows(o, requireTags = rating.trim().lowercase() !in setOf("g", "general", "s", "safe"))) continue
             val asset =
                 SearchImageQuality.Asset(
                     url = resolveGelFileUrl(o, sourceBase),
@@ -249,7 +304,10 @@ object BooruPoolClient {
                     height = o.optInt("height", 0),
                     variant = SearchImageQuality.Variant.ORIGINAL,
                 )
-            SearchImageQuality.score(asset)?.let { ranked.add(asset.url to it) }
+            if (acceptCandidate(asset.url)) SearchImageQuality.score(asset)?.let {
+                ranked.add(asset.url to it)
+                rememberBooruRenditions(o, asset)
+            }
         }
         if (ranked.isEmpty()) return null
         val bestScore = ranked.maxOf { it.second }
@@ -272,6 +330,7 @@ object BooruPoolClient {
     private const val TBIB_HOST = "tbib.org"
     private val TBIB_IMAGE_NAME = Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,255}")
     private const val MAX_TAG_COMBINATIONS = 12
+    private const val PAGE_SIZE = 24
     private const val QUALITY_WINDOW = 6
 
     private fun encode(str: String): String =

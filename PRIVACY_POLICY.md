@@ -1,6 +1,6 @@
 # Privacy Policy for Nyanpasu Wallpaper
 
-**Last updated:** July 12, 2026
+**Last updated:** December 14, 2026
 
 ## Summary
 
@@ -21,6 +21,7 @@ The app stores the following data locally:
 - Recently used source URLs, used only to reduce duplicate wallpapers.
 - Downloaded, prepared, current, and up to five historical wallpaper images.
 - WorkManager identifiers and timestamps used to recover background jobs.
+- The time and result of the latest automatic wallpaper attempt, shown in the scheduling dialog.
 - Short-lived endpoint latency and reliability measurements. These remain in memory and
   are cleared when the active network session changes or the process exits.
 
@@ -34,6 +35,8 @@ Depending on content mode, availability, and network conditions, the app may con
 
 - Lolicon API and Pixiv/Pixiv image hosts.
 - Danbooru.
+- Wallhaven's public [search API](https://wallhaven.cc/help/api) and its original-image CDN for optional SFW anime results. No Wallhaven account or API key is used.
+- David Revoy's [Pepper&Carrot gallery](https://www.peppercarrot.com/en/about/index.html#license) serves optional character illustrations and previews directly. These requests specify a curated image filename; no tags, wallpaper history, or account details are sent to the artist. Some portraits are packaged with the app and can be read locally.
 - Konachan and Yande.re.
 - Safebooru, TBIB, and Xbooru.
 - Approved HTTPS image mirrors or CDNs used as download fallbacks.

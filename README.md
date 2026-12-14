@@ -53,6 +53,14 @@ Nyanpasu 会按照你的标签与内容偏好寻找图片，完成适合屏幕�
 
 点击预览区域的 **Home / Lock** 标签可以切换当前预览。
 
+手动 **Refresh** 时，图源提供缩略图就先在首页显示小预览。标为预览的图片还没有设置为系统壁纸；正式图片准备好后会自动替换。下载失败会恢复原预览，之后可再次刷新。有完整预取缓存时会直接使用。
+
+PURE 模式还可以从 [Wallhaven 公共 API](https://wallhaven.cc/help/api) 取高清竖屏动漫原图。应用保留必选标签；无必选标签、原图源较慢或没结果时才启用这个备用来源。图片归原作者所有，使用与分享请参照[图源条款](https://wallhaven.cc/terms)。
+
+无必选标签时，PURE 还可采用 David Revoy 的 [Pepper&Carrot](https://www.peppercarrot.com/en/artworks/artworks.html) 原创漫画角色插画。选集含彩绘和角色素描，一部分随应用提供；都使用相同的历史去重规则。作品采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 许可，见[作品及署名](docs/PEPPERCARROT_ART.md)。
+
+有网时应用会预备下次换图。异色双图需要缓存里有两张不同的新图才能在离线时同时更新；没有可用的一对就保留原壁纸，恢复联网后补充。点开自动更新的时间设置可查看最近一次定时尝试的结果。华为若长期没有新的尝试记录，请检查系统「应用启动管理」中是否允许 Nyanpasu 自启动和后台活动。
+
 ## 安装
 
 1. 前往 [Releases](https://github.com/FranklinNexus/Nyanpasu/releases/latest)。

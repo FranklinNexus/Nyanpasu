@@ -7,7 +7,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
+@RunWith(RobolectricTestRunner::class)
 class WallpaperPrefsTest {
 
     @Test
@@ -147,6 +150,66 @@ class WallpaperPrefsTest {
         assertEquals(2, recent.size)
         assertTrue(recent.contains("https://a.example/1"))
         assertTrue(recent.contains("https://b.example/home"))
+    }
+
+    @Test
+    fun recentHistoryCapacityCoversManyPeriodicUpdates() {
+        assertTrue(WallpaperPrefs.RECENT_URL_MAX >= 1_460)
+    }
+
+    @Test
+    fun appendRecentFetchedUrlStoresCanonicalPixivIdentityOnce() {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        val prefs = WallpaperPrefs.prefs(context)
+        prefs.edit().clear().commit()
+
+        WallpaperPrefs.appendRecentFetchedUrl(prefs, "https://i.pximg.net/img-original/2024/01/01/12345_p0.jpg")
+        WallpaperPrefs.appendRecentFetchedUrl(prefs, "https://pixiv.cat/12345.jpg")
+
+        assertEquals(listOf("pixiv:12345"), WallpaperPrefs.readRecentFetchedUrlsList(prefs))
+    }
+
+    @Test
+    fun migratingAliasesAtCapacityKeepsTheOldestDistinctWork() {
+        val prefs = WallpaperPrefs.prefs(org.robolectric.RuntimeEnvironment.getApplication())
+        val items = ArrayList<String>().apply {
+            add("pixiv:10000")
+            add("url:https://pixiv.re/1.jpg")
+            add("url:https://pixiv.nl/1.jpg")
+            (2 until WallpaperPrefs.RECENT_URL_MAX - 1).forEach { add("pixiv:$it") }
+        }
+        assertEquals(WallpaperPrefs.RECENT_URL_MAX, items.size)
+        prefs.edit().clear().putString(WallpaperPrefs.KEY_RECENT_FETCHED_URLS, items.joinToString("|")).commit()
+        WallpaperPrefs.appendRecentFetchedUrl(prefs, "https://pixiv.cat/20000.jpg")
+        val history = WallpaperPrefs.readRecentFetchedUrlsList(prefs)
+        assertEquals("pixiv:10000", history.first())
+        assertEquals("pixiv:20000", history.last())
+        assertEquals(WallpaperPrefs.RECENT_URL_MAX, history.size)
+    }
+
+    @Test
+    fun replacedBufferCannotInheritTheLastFilesPixelsOrSettings() {
+        val prefs = WallpaperPrefs.prefs(org.robolectric.RuntimeEnvironment.getApplication())
+        prefs.edit().clear().commit()
+        WallpaperPrefs.saveBufferSourceUrl(prefs, "b", "https://pixiv.cat/1.jpg", "old-settings",
+            com.kuroshimira.nyanpasu.wallpaper.WallpaperImageFingerprint(1L, 128))
+        WallpaperPrefs.saveBufferSourceUrl(prefs, "b", "https://pixiv.cat/2.jpg")
+        assertEquals(null, WallpaperPrefs.readBufferFingerprint(prefs, "b"))
+        assertEquals(null, WallpaperPrefs.readBufferImageFingerprint(prefs, "b"))
+    }
+
+    @Test
+    fun imageFingerprintHistoryPersistsAndMatchesNearImages() {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        val prefs = WallpaperPrefs.prefs(context)
+        prefs.edit().clear().commit()
+        val original = com.kuroshimira.nyanpasu.wallpaper.WallpaperImageFingerprint(0x123456789abcdef0L, 128)
+        val resized = com.kuroshimira.nyanpasu.wallpaper.WallpaperImageFingerprint(0x123456789abcde70L, 135)
+
+        WallpaperPrefs.appendRecentImageFingerprint(prefs, original)
+
+        assertEquals(setOf(original), WallpaperPrefs.readRecentImageFingerprints(prefs))
+        assertTrue(WallpaperPrefs.isRecentImageFingerprint(resized, WallpaperPrefs.readRecentImageFingerprints(prefs)))
     }
 
     private fun fakePrefs(vararg entries: Pair<String, Any>): SharedPreferences {

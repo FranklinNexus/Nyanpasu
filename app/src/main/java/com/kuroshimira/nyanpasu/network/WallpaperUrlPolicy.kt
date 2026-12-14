@@ -2,6 +2,7 @@ package com.kuroshimira.nyanpasu.network
 
 import android.net.Uri
 import android.util.Log
+import com.kuroshimira.nyanpasu.search.PepperCarrotSource
 
 /** 壁纸下载前域名白名单：仅允许搜索管线可能返回的图源 CDN。 */
 object WallpaperUrlPolicy {
@@ -35,6 +36,9 @@ object WallpaperUrlPolicy {
         )
 
     fun isAllowed(url: String): Boolean {
+        // The artist also hosts fan art and third-party files. Permit only reviewed originals.
+        if (url.startsWith("https://${PepperCarrotSource.HOST}/", ignoreCase = true))
+            return PepperCarrotSource.isOriginal(url)
         if (!url.startsWith("https://", ignoreCase = true)) return false
         val host = Uri.parse(url).host?.lowercase() ?: return false
         val ok = isHostAllowed(host)
@@ -45,7 +49,11 @@ object WallpaperUrlPolicy {
     }
 
     internal fun isHostAllowed(host: String): Boolean =
-        ALLOWED_HOST_SUFFIXES.any { suffix ->
+        host == "w.wallhaven.cc" || ALLOWED_HOST_SUFFIXES.any { suffix ->
             host == suffix || host.endsWith(".$suffix")
         }
+
+    /** Preview URLs must never become wallpaper files, even after an HTTP redirect. */
+    fun isImageRequestAllowed(url: String): Boolean =
+        PepperCarrotSource.isPreview(url) || WallpaperRenditions.isWallhavenThumbnail(url) || isAllowed(url)
 }

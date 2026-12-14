@@ -5,6 +5,7 @@ import com.kuroshimira.nyanpasu.search.LoliconSearchClient
 import com.kuroshimira.nyanpasu.network.NetworkRoute
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SearchImageQualityTest {
@@ -47,6 +48,16 @@ class SearchImageQualityTest {
                 ),
             ),
         )
+    }
+
+    @Test
+    fun exactPhoneOriginalBeatsFourMegapixelSquareEvenAcrossRandomSelectionWindow() {
+        // In a 1080×2400 crop the square only contributes 900×2000 pixels.
+        val phone = SearchImageQuality.Asset("https://img.example/phone.png", 1080, 2400,
+            variant = SearchImageQuality.Variant.ORIGINAL)
+        val square = SearchImageQuality.Asset("https://img.example/square.jpg", 2000, 2000,
+            variant = SearchImageQuality.Variant.JPEG)
+        assertTrue(SearchImageQuality.score(phone)!! > SearchImageQuality.score(square)!! + 6)
     }
 
     @Test

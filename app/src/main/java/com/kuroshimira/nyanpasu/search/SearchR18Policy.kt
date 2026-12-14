@@ -9,15 +9,20 @@ internal object SearchR18Policy {
         when (appMode) {
             0 -> emptyList()
             1 -> listOf(2)
-            else -> listOf(1, 0)
+            // Lolicon r18=1 is the NSFW-only tier. Mix can use its own mixed tier
+            // and then fall back to pure; it must never cross into NSFW-only.
+            2 -> listOf(0)
+            else -> emptyList()
         }
 
     fun fallbackLoliconChain(appMode: Int): List<Int> =
         when (appMode) {
             0 -> listOf(0)
             1 -> listOf(1, 2)
-            else -> listOf(2, 1, 0)
+            // Keep every Mix fallback at a content level that excludes explicit.
+            2 -> listOf(2, 0)
+            else -> listOf(0)
         }
 
-    fun skipLoliconItemsMarkedR18(appMode: Int): Boolean = appMode == 0 || appMode == 2
+    fun skipLoliconItemsMarkedR18(appMode: Int): Boolean = appMode != 1
 }

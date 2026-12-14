@@ -32,6 +32,18 @@
     </style>
 
     <style name="Theme.ACGWallpaper" parent="Base.Theme.ACGWallpaper" />
+
+    <style name="Widget.App.ModeChoice" parent="Widget.MaterialComponents.Button.OutlinedButton">
+        <item name="backgroundTint">@color/mode_choice_background</item>
+        <item name="android:textColor">@color/mode_choice_text</item>
+        <item name="android:paddingStart">2dp</item>
+        <item name="android:paddingEnd">2dp</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="iconTint">@color/white</item>
+        <item name="iconGravity">textStart</item>
+        <item name="iconPadding">2dp</item>
+        <item name="iconSize">14dp</item>
+    </style>
     
     <!-- Custom Rounded Corner Shapes -->
     <style name="ShapeAppearance.App.SmallComponent" parent="ShapeAppearance.Material3.SmallComponent">

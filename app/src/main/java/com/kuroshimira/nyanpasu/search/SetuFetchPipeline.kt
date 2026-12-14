@@ -15,6 +15,41 @@ internal object SetuFetchPipeline {
 
     private data class CandidateResult(val url: String, val accepted: Boolean)
 
+    /** One matching query for one provider; foreground races these instead of chaining their timeouts. */
+    suspend fun fetchInteractive(
+        source: InteractiveSourceSearch.Source,
+        tags: List<String>,
+        intent: Array<String>,
+        styleValue: Int,
+        useStyle: Boolean,
+        mode: Int,
+        route: NetworkRoute,
+        acceptFile: (String) -> Boolean,
+        acceptIdentity: (String) -> Boolean,
+    ): String = when (source) {
+        InteractiveSourceSearch.Source.LOLICON -> LoliconSearchClient.fetchTagged(
+            tags, emptyArray(), styleValue, mode, useStyle, false, intent, route,
+            acceptCandidate = acceptFile, singleListing = true,
+        )
+        InteractiveSourceSearch.Source.DANBOORU -> DanbooruSearchClient.fetchPixiv(
+            tags, emptyArray(), styleValue, mode, useStyle, false, intent,
+            requirePixivId = false, compactTags = false,
+            acceptCandidate = acceptFile, acceptIdentity = acceptIdentity,
+        )
+        InteractiveSourceSearch.Source.GELBOORU, InteractiveSourceSearch.Source.BOORU_POOL -> {
+            val niche = SearchNicheRegistry.specs.firstOrNull { it.matchesIntentBlob(SearchScoring.intentBlob(intent, tags)) }
+            val style = if (useStyle) SearchScoring.sliderTagGroup(SearchScoring.styleBand(styleValue), relaxed = false) else null
+            val queries = DanbooruSearchClient.poolQueries(tags, niche?.fallbackSingles.orEmpty(), style)
+            if (source == InteractiveSourceSearch.Source.GELBOORU) {
+                BooruPoolClient.fetchGelbooru(queries, mode, acceptFile)
+            } else {
+                val rated = queries.map { tag -> BooruPoolClient.ratingSuffix(mode)?.let { "$tag $it" } ?: tag }
+                BooruPoolClient.fetchMoebooru(rated, mode, acceptFile)
+            }
+        }
+        InteractiveSourceSearch.Source.WALLHAVEN -> WallhavenSearchClient.fetch(acceptFile)
+    }
+
     suspend fun buildAndFetch(
         primaryTags: List<String>,
         softTags: Array<String>,
@@ -40,10 +75,11 @@ internal object SetuFetchPipeline {
                         intentSourceTags,
                         route,
                         attachSoftTag,
+                        acceptCandidate,
                     )
             },
             secondaryCall = {
-                fetchSecondary(primaryTags, softTags, styleValue, r18Mode, useSlider, sliderRelaxed, intentSourceTags)
+                fetchSecondary(primaryTags, softTags, styleValue, r18Mode, useSlider, sliderRelaxed, intentSourceTags, acceptCandidate)
             },
         )
 
@@ -55,8 +91,12 @@ internal object SetuFetchPipeline {
         useSlider: Boolean,
         sliderRelaxed: Boolean,
         intentSourceTags: Array<String>,
+        acceptCandidate: (String) -> Boolean,
     ): String {
         val tagged = primaryTags.isNotEmpty()
+        val styleGroup = if (useSlider) SearchScoring.sliderTagGroup(SearchScoring.styleBand(styleValue), sliderRelaxed) else null
+        suspend fun fetchPool(): String =
+            DanbooruSearchClient.fetchBooruPool(primaryTags, intentSourceTags, r18Mode, acceptCandidate, styleGroup)
         var triedBooruPool = false
         var dan =
             DanbooruSearchClient.fetchPixiv(
@@ -69,9 +109,10 @@ internal object SetuFetchPipeline {
                 intentSourceTags,
                 requirePixivId = true,
                 compactTags = false,
+                acceptCandidate = acceptCandidate,
             )
         if (dan.isEmpty() && tagged) {
-            dan = DanbooruSearchClient.fetchBooruPool(primaryTags, intentSourceTags, r18Mode)
+            dan = fetchPool()
             triedBooruPool = true
         }
         if (dan.isEmpty() && primaryTags.size <= 1) {
@@ -86,10 +127,11 @@ internal object SetuFetchPipeline {
                     intentSourceTags,
                     requirePixivId = false,
                     compactTags = true,
+                    acceptCandidate = acceptCandidate,
                 )
         }
         if (dan.isEmpty() && !triedBooruPool) {
-            dan = DanbooruSearchClient.fetchBooruPool(primaryTags, intentSourceTags, r18Mode)
+            dan = fetchPool()
         }
         return dan
     }
@@ -101,8 +143,8 @@ internal object SetuFetchPipeline {
     ): String =
         hedgedFetch(
             acceptCandidate = acceptCandidate,
-            primaryCall = { LoliconSearchClient.fetchBare(r18Mode, route) },
-            secondaryCall = { DanbooruSearchClient.fetchBooruPool(emptyList(), emptyArray(), r18Mode) },
+            primaryCall = { LoliconSearchClient.fetchBare(r18Mode, route, acceptCandidate) },
+            secondaryCall = { DanbooruSearchClient.fetchBooruPool(emptyList(), emptyArray(), r18Mode, acceptCandidate) },
         )
 
     /** Primary fast-miss starts fallback immediately; a slow primary gets a bounded head start. */

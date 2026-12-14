@@ -6,8 +6,11 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Build
 import android.util.Log
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /** 主屏 / 锁屏壁纸写入结果，供 Worker 与 UI 共用。 */
@@ -29,7 +32,7 @@ object WallpaperApplier {
 
     /** 低层写入；一般应通过 [applyForStates] 调用以走 OEM 策略。 */
     suspend fun setWallpaper(context: Context, bitmap: Bitmap, which: Int): Boolean =
-        setWallpaperWithRetry(context, bitmap, which)
+        withContext(Dispatchers.IO) { setWallpaperWithRetry(context, bitmap, which) }
 
     /** 按 Home/Lock 三态写入系统壁纸；独立锁屏可传入 [lockBitmap]。 */
     suspend fun applyForStates(
@@ -39,7 +42,6 @@ object WallpaperApplier {
         lockState: Int,
         lockBitmap: Bitmap? = null,
     ): WallpaperApplyResult {
-        val sync = isSyncMode(homeState, lockState)
         val dual = WallpaperTargetMode.isDualMode(homeState, lockState)
 
         if (dual && lockBitmap == null) {
@@ -47,45 +49,12 @@ object WallpaperApplier {
             return WallpaperApplyResult(homeOk = false, lockOk = false)
         }
 
-        var homeOk = true
-        var lockOk = true
-
-        when {
-            sync && homeState > 0 && lockState > 0 -> {
-                val (h, l) = applySyncWallpaper(context, homeBitmap)
-                homeOk = h
-                lockOk = l
-            }
-            homeState > 0 -> {
-                homeOk = setWallpaperWithRetry(context, homeBitmap, WallpaperManager.FLAG_SYSTEM)
-            }
-            lockState > 0 -> {
-                lockOk = setWallpaperWithRetry(context, homeBitmap, WallpaperManager.FLAG_LOCK)
-            }
-        }
-
-        if (dual && lockBitmap != null) {
-            when {
-                homeState > 0 -> {
-                    if (!homeOk) {
-                        lockOk = false
-                    } else {
-                        lockOk = applyLockAfterHome(context, lockBitmap)
-                    }
-                }
-                else -> {
-                    lockOk = setWallpaperWithRetry(context, lockBitmap, WallpaperManager.FLAG_LOCK)
-                    homeOk = lockOk
-                }
-            }
-        }
-
-        Log.d(
-            TAG,
-            "applyForStates home=$homeState lock=$lockState sync=$sync " +
-                "oem=${WallpaperOemCompat.syncApplyOrder()} homeOk=$homeOk lockOk=$lockOk",
-        )
-        return WallpaperApplyResult(homeOk = homeOk, lockOk = lockOk)
+        val order = WallpaperOemCompat.syncApplyOrder()
+        return applyInOrder(homeState, lockState, order, WallpaperOemCompat.stepDelayMs(),
+            WallpaperOemCompat.shouldReassertLockAfterHome()) { which ->
+            val bitmap = if (dual && which == WallpaperManager.FLAG_LOCK) requireNotNull(lockBitmap) else homeBitmap
+            setWallpaperWithRetry(context, bitmap, which)
+        }.also { Log.d(TAG, "applyForStates home=$homeState lock=$lockState oem=$order result=$it") }
     }
 
     /** 将已保存的主/锁屏文件写入系统壁纸（预览与系统不同步时补救）。 */
@@ -141,52 +110,40 @@ object WallpaperApplier {
         return ImageProcessor.downscaleIfNeeded(raw, ImageProcessor.maxDownloadDimension(context))
     }
 
-    private suspend fun applySyncWallpaper(
-        context: Context,
-        bitmap: Bitmap,
-    ): Pair<Boolean, Boolean> {
-        val stepDelay = WallpaperOemCompat.stepDelayMs()
-        return when (WallpaperOemCompat.syncApplyOrder()) {
-            WallpaperOemCompat.SyncApplyOrder.LOCK_HOME_LOCK -> {
-                var lockOk = setWallpaperWithRetry(context, bitmap, WallpaperManager.FLAG_LOCK)
-                if (stepDelay > 0) delay(stepDelay)
-                var homeOk = setWallpaperWithRetry(context, bitmap, WallpaperManager.FLAG_SYSTEM)
-                if (stepDelay > 0) delay(stepDelay)
-                lockOk = reassertLock(context, bitmap, lockOk)
-                homeOk to lockOk
-            }
-            WallpaperOemCompat.SyncApplyOrder.HOME_LOCK_LOCK -> {
-                var homeOk = setWallpaperWithRetry(context, bitmap, WallpaperManager.FLAG_SYSTEM)
-                if (!homeOk) return false to false
-                if (stepDelay > 0) delay(stepDelay)
-                var lockOk = setWallpaperWithRetry(context, bitmap, WallpaperManager.FLAG_LOCK)
-                if (WallpaperOemCompat.shouldReassertLockAfterHome()) {
-                    if (stepDelay > 0) delay(stepDelay)
-                    lockOk = reassertLock(context, bitmap, lockOk)
+    internal suspend fun applyInOrder(
+        homeState: Int, lockState: Int, order: WallpaperOemCompat.SyncApplyOrder,
+        stepDelay: Long, reassertLock: Boolean, write: suspend (Int) -> Boolean,
+    ): WallpaperApplyResult {
+        val home = WallpaperManager.FLAG_SYSTEM
+        val lock = WallpaperManager.FLAG_LOCK
+        var accepted = 0
+        try {
+            withContext(Dispatchers.IO) {
+                suspend fun put(which: Int): Boolean {
+                    currentCoroutineContext().ensureActive()
+                    // The binder call and this receipt run on the same dispatcher. Cancellation
+                    // during a successful call must not discard its result on the return trip.
+                    val ok = write(which)
+                    if (ok) accepted = accepted or which
+                    return ok
                 }
-                homeOk to lockOk
+                if (isSyncMode(homeState, lockState) && order == WallpaperOemCompat.SyncApplyOrder.LOCK_HOME_LOCK) {
+                    put(lock); delay(stepDelay)
+                    put(home); delay(stepDelay)
+                    put(lock)
+                } else if (homeState > 0) {
+                    if (put(home) && lockState > 0) {
+                        delay(stepDelay); put(lock)
+                        if (reassertLock) { delay(stepDelay); put(lock) }
+                    }
+                } else if (lockState > 0) put(lock)
             }
+        } catch (e: CancellationException) {
+            // The caller records these irreversible writes before its next suspension.
+            if (accepted == 0) throw e
         }
-    }
-
-    private suspend fun applyLockAfterHome(context: Context, lockBitmap: Bitmap): Boolean {
-        val stepDelay = WallpaperOemCompat.stepDelayMs()
-        if (stepDelay > 0) delay(stepDelay)
-        var lockOk = setWallpaperWithRetry(context, lockBitmap, WallpaperManager.FLAG_LOCK)
-        if (WallpaperOemCompat.shouldReassertLockAfterHome()) {
-            if (stepDelay > 0) delay(stepDelay)
-            lockOk = reassertLock(context, lockBitmap, lockOk)
-        }
-        return lockOk
-    }
-
-    private suspend fun reassertLock(
-        context: Context,
-        bitmap: Bitmap,
-        previousOk: Boolean,
-    ): Boolean {
-        val again = setWallpaperWithRetry(context, bitmap, WallpaperManager.FLAG_LOCK)
-        return again || previousOk
+        return WallpaperApplyResult(homeState <= 0 || (accepted and home) != 0,
+            lockState <= 0 || (accepted and lock) != 0)
     }
 
     private suspend fun setWallpaperWithRetry(
@@ -207,6 +164,7 @@ object WallpaperApplier {
 
         repeat(attempts) { attempt ->
             for (allowBackup in allowBackupVariants) {
+                currentCoroutineContext().ensureActive()
                 val copy = copyForWallpaperApply(bitmap) ?: continue
                 val ok = trySetBitmap(context, copy, which, allowBackup)
                 if (copy !== bitmap && !copy.isRecycled) copy.recycle()
@@ -220,7 +178,7 @@ object WallpaperApplier {
         return false
     }
 
-    private suspend fun trySetBitmap(
+    private fun trySetBitmap(
         context: Context,
         bitmap: Bitmap,
         which: Int,
@@ -229,10 +187,7 @@ object WallpaperApplier {
         val safe = ImageProcessor.forWallpaperManager(bitmap)
         val ownsSafe = safe !== bitmap
         return try {
-            withContext(Dispatchers.IO) {
-                WallpaperManager.getInstance(context.applicationContext)
-                    .setBitmap(safe, null, allowBackup, which)
-            }
+            WallpaperManager.getInstance(context.applicationContext).setBitmap(safe, null, allowBackup, which)
             verifyApplied(context, which)
         } catch (e: Exception) {
             Log.w(TAG, "setBitmap failed which=$which backup=$allowBackup: ${e.message}")

@@ -17,11 +17,17 @@ internal object SetuSearchEngine {
 
     private const val TAG = "SetuSearch"
 
+    data class SearchResult(val url: String, val timedOut: Boolean, val downloadFailed: Boolean = false)
+
     data class Context(
         val styleValue: Int,
         val strictTags: Array<String>,
         val softTags: Array<String>,
         val recentUrls: Set<String> = emptySet(),
+        val excludedDownloadHosts: Set<String> = emptySet(),
+        val interactive: Boolean = false,
+        // A foreground worker accepts a URL only after it owns decoded wallpaper pixels.
+        val confirmCandidate: (suspend (String) -> Boolean)? = null,
     )
 
     private enum class SliderMode {
@@ -35,41 +41,24 @@ internal object SetuSearchEngine {
         val sliderRelaxed: Boolean get() = slider == SliderMode.RELAXED
     }
 
-    suspend fun search(androidCtx: AndroidContext, searchCtx: Context, primaryR18: Int): String {
+    suspend fun searchDetailed(androidCtx: AndroidContext, searchCtx: Context, primaryR18: Int): SearchResult {
+        BooruPageCursors.attach(androidCtx)
         val route = NetworkEnvironment.classify(androidCtx)
         Log.d(TAG, "search route=${NetworkEnvironment.logLabel(route)}")
-        return searchWithRoute(searchCtx, primaryR18, route)
-    }
-
-    suspend fun searchDistinct(
-        androidCtx: AndroidContext,
-        searchCtx: Context,
-        primaryR18: Int,
-        avoidUrl: String,
-    ): String {
-        val route = NetworkEnvironment.classify(androidCtx)
-        return searchDistinctOnce(searchCtx, avoidUrl) { patched ->
-            searchWithRoute(patched, primaryR18, route, freshOnly = true)
-        }
-    }
-
-    internal suspend fun searchDistinctOnce(
-        searchCtx: Context,
-        avoidUrl: String,
-        search: suspend (Context) -> String,
-    ): String {
-        val patched = searchCtx.copy(recentUrls = searchCtx.recentUrls + avoidUrl)
-        val url = search(patched)
-        return url.takeIf { it.isNotEmpty() && !WallpaperImageIdentity.isSameImage(it, avoidUrl) }.orEmpty()
+        val normalized = searchCtx.copy(recentUrls = searchCtx.recentUrls.mapTo(HashSet(), WallpaperImageIdentity::dedupeKey))
+        val mode = primaryR18.takeIf { it in 0..2 } ?: 0
+        return if (normalized.interactive) {
+            InteractiveSourceSearch.find(normalized, mode, route)
+        } else searchWithRoute(normalized, mode, route)
     }
 
     private suspend fun searchWithRoute(
         searchCtx: Context,
         primaryR18: Int,
         route: NetworkRoute,
-        freshOnly: Boolean = false,
-    ): String {
+    ): SearchResult {
         val budget = SearchTierBudget(SearchTierBudget.TOTAL_MS)
+        fun result(url: String): SearchResult = SearchResult(url, url.isEmpty() && budget.didTimeOut())
         if (searchCtx.strictTags.isEmpty()) {
             if (searchCtx.softTags.isNotEmpty()) {
                 val preferredCtx =
@@ -90,29 +79,21 @@ internal object SetuSearchEngine {
                         preferredVariants,
                         noStyleProfile,
                         searchCtx.recentUrls,
-                        preferFresh = true,
                         attemptsPerCell = 1,
                         route,
                     )
-                }?.let { return it }
-                if (!freshOnly) {
-                    budget.run(SearchTierBudget.PREFERRED_ANY_MS) {
-                        firstNonEmpty(
-                            preferredCtx,
-                            primaryR18,
-                            preferredVariants,
-                            noStyleProfile,
-                            searchCtx.recentUrls,
-                            preferFresh = false,
-                            attemptsPerCell = 1,
-                            route,
-                        )
-                    }?.let { return it }
-                }
+                }?.let { return result(it) }
             }
-            return budget.run(SearchTierBudget.TOTAL_MS) {
-                fallbackUntagged(searchCtx, primaryR18, searchCtx.recentUrls, route)
+            val fallback = budget.run(SearchTierBudget.TOTAL_MS) {
+                withIndependentPortraitSource(
+                    primaryMode = primaryR18,
+                    hasRequiredTags = searchCtx.strictTags.isNotEmpty(),
+                    route = route,
+                    primary = { fallbackUntagged(searchCtx, primaryR18, searchCtx.recentUrls, route) },
+                    independent = { WallhavenSearchClient.fetch { accept(it, searchCtx.recentUrls) } },
+                )
             } ?: ""
+            return result(fallback)
         }
 
         val variants = TagExpander.expand(searchCtx.strictTags)
@@ -120,37 +101,41 @@ internal object SetuSearchEngine {
         val profileLadder = buildProfileLadder(sliderAllowed, hasStrictTags = true)
         val recent = searchCtx.recentUrls
         budget.run(SearchTierBudget.TIER1_MS) {
-            firstNonEmpty(searchCtx, primaryR18, variants, profileLadder, recent, preferFresh = true, attemptsPerCell = 1, route)
-        }?.let { return it }
+            firstNonEmpty(searchCtx, primaryR18, variants, profileLadder, recent, attemptsPerCell = 1, route)
+        }?.let { return result(it) }
 
         if (searchCtx.softTags.isNotEmpty()) {
             budget.run(SearchTierBudget.TIER1A_MS) {
                 searchStrictWithSoftHints(searchCtx, primaryR18, variants, profileLadder, recent, route)
-            }?.let { return it }
-        }
-
-        if (!freshOnly) {
-            budget.run(SearchTierBudget.TIER1B_MS) {
-                firstNonEmpty(searchCtx, primaryR18, variants, profileLadder, recent, preferFresh = false, attemptsPerCell = 1, route)
-            }?.let { return it }
+            }?.let { return result(it) }
         }
 
         for (r18 in SearchR18Policy.tierEscalations(primaryR18)) {
             if (!budget.hasTime()) break
             coroutineContext.ensureActive()
             budget.run(SearchTierBudget.TIER2_MS / 2) {
-                firstNonEmpty(searchCtx, r18, variants, profileLadder, recent, preferFresh = true, attemptsPerCell = 1, route)
-            }?.let { return it }
-            if (!freshOnly) {
-                budget.run(SearchTierBudget.TIER2_MS / 2) {
-                    firstNonEmpty(searchCtx, r18, variants, profileLadder, recent, preferFresh = false, attemptsPerCell = 1, route)
-                }?.let { return it }
-            }
+                firstNonEmpty(searchCtx, r18, variants, profileLadder, recent, attemptsPerCell = 1, route)
+            }?.let { return result(it) }
         }
 
         // Required tags are an explicit user constraint. A timeout/no-match must not silently
         // replace it with an unrelated slider-only or untagged wallpaper.
-        return ""
+        return result("")
+    }
+
+    /** Give the user's style search a head start. A slow or empty primary must not exhaust the whole deadline. */
+    internal suspend fun withIndependentPortraitSource(
+        primaryMode: Int,
+        hasRequiredTags: Boolean,
+        route: NetworkRoute,
+        primary: suspend () -> String,
+        independent: suspend () -> String,
+        headStartMs: Long = 6_000L,
+    ): String {
+        if (route == NetworkRoute.OFFLINE) return ""
+        if (primaryMode != 0 || hasRequiredTags) return primary()
+        // The enclosing budget applies to both and cancels the losing request.
+        return SetuFetchPipeline.hedgedFetch(hedgeDelayMs = headStartMs, primaryCall = primary, secondaryCall = independent)
     }
 
     private fun buildProfileLadder(sliderAllowed: Boolean, hasStrictTags: Boolean): List<FetchProfile> =
@@ -176,11 +161,10 @@ internal object SetuSearchEngine {
         variants: List<List<String>>,
         profiles: List<FetchProfile>,
         recentUrls: Set<String>,
-        preferFresh: Boolean,
         attemptsPerCell: Int,
         route: NetworkRoute,
     ): String? {
-        val candidateAccepted: (String) -> Boolean = { accept(it, recentUrls, preferFresh) }
+        val candidateAccepted: (String) -> Boolean = { accept(it, recentUrls) }
         for (variant in variants) {
             coroutineContext.ensureActive()
             for (profile in profiles) {
@@ -216,7 +200,7 @@ internal object SetuSearchEngine {
         recentUrls: Set<String>,
         route: NetworkRoute,
     ): String? {
-        val candidateAccepted: (String) -> Boolean = { accept(it, recentUrls, preferFresh = true) }
+        val candidateAccepted: (String) -> Boolean = { accept(it, recentUrls) }
         for (variant in variants) {
             coroutineContext.ensureActive()
             for (profile in profiles) {
@@ -245,61 +229,13 @@ internal object SetuSearchEngine {
         return null
     }
 
-    private suspend fun searchSliderOnly(
-        ctx: Context,
-        primaryR18: Int,
-        recentUrls: Set<String>,
-        route: NetworkRoute,
-    ): String? {
-        val freshCandidateAccepted: (String) -> Boolean = { accept(it, recentUrls, preferFresh = true) }
-        val anyCandidateAccepted: (String) -> Boolean = { accept(it, recentUrls, preferFresh = false) }
-        for (r18 in SearchR18Policy.fallbackLoliconChain(primaryR18)) {
-            coroutineContext.ensureActive()
-            for (relaxed in listOf(false, true)) {
-                repeat(2) {
-                    val url =
-                        SetuFetchPipeline.buildAndFetch(
-                            emptyList(),
-                            ctx.softTags,
-                            ctx.styleValue,
-                            r18,
-                            useSlider = true,
-                            sliderRelaxed = relaxed,
-                            ctx.strictTags,
-                            route,
-                            acceptCandidate = freshCandidateAccepted,
-                        )
-                    if (url.isNotEmpty()) return url
-                    delay(18)
-                }
-            }
-            for (relaxed in listOf(false, true)) {
-                val url =
-                    SetuFetchPipeline.buildAndFetch(
-                        emptyList(),
-                        ctx.softTags,
-                        ctx.styleValue,
-                        r18,
-                        useSlider = true,
-                        sliderRelaxed = relaxed,
-                        ctx.strictTags,
-                        route,
-                        acceptCandidate = anyCandidateAccepted,
-                    )
-                if (url.isNotEmpty()) return url
-                delay(18)
-            }
-        }
-        return null
-    }
-
     private suspend fun fallbackUntagged(
         ctx: Context,
         primaryR18: Int,
         recentUrls: Set<String>,
         route: NetworkRoute,
     ): String {
-        val freshCandidateAccepted: (String) -> Boolean = { accept(it, recentUrls, preferFresh = true) }
+        val freshCandidateAccepted: (String) -> Boolean = { accept(it, recentUrls) }
         for (r18 in SearchR18Policy.fallbackLoliconChain(primaryR18)) {
             coroutineContext.ensureActive()
             for (relaxed in listOf(false, true)) {
@@ -341,15 +277,14 @@ internal object SetuSearchEngine {
         return ""
     }
 
-    private fun accept(url: String, recentUrls: Set<String>, preferFresh: Boolean): Boolean {
+    internal fun accept(url: String, recentUrls: Set<String>): Boolean {
         if (url.isEmpty()) return false
         if (!WallpaperUrlPolicy.isAllowed(url)) {
             Log.w(TAG, "reject disallowed url host")
             return false
         }
-        if (preferFresh && recentUrls.isNotEmpty() &&
-            !WallpaperImageIdentity.differsFromAny(url, recentUrls)
-        ) {
+        if (recentUrls.isNotEmpty() && WallpaperImageIdentity.dedupeKey(url) in recentUrls) {
+            Log.d(TAG, "reject recently used image")
             return false
         }
         return true

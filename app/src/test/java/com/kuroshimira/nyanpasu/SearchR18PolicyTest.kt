@@ -15,7 +15,9 @@ class SearchR18PolicyTest {
 
     @Test
     fun mixMode_skipsExplicitLoliconItems() {
-        assertTrue(SearchR18Policy.skipLoliconItemsMarkedR18(2))
+        val allTiers = SearchR18Policy.tierEscalations(2) + SearchR18Policy.fallbackLoliconChain(2)
+        assertFalse(1 in allTiers)
+        assertTrue(allTiers.all(SearchR18Policy::skipLoliconItemsMarkedR18))
     }
 
     @Test

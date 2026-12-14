@@ -1,7 +1,6 @@
 package com.kuroshimira.nyanpasu.ui
 
 import android.view.View
-import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.work.Data
@@ -14,6 +13,7 @@ import androidx.work.WorkManager
 import androidx.work.NetworkType
 import com.kuroshimira.nyanpasu.R
 import com.kuroshimira.nyanpasu.databinding.ActivityMainBinding
+import com.kuroshimira.nyanpasu.wallpaper.WallpaperApplyResult
 import com.kuroshimira.nyanpasu.wallpaper.WallpaperPrefs
 import com.kuroshimira.nyanpasu.wallpaper.WallpaperWriteGuard
 import com.kuroshimira.nyanpasu.work.WallpaperJobOutcome
@@ -34,12 +34,14 @@ class RefreshWorkController(
     interface Callbacks {
         fun isFinishing(): Boolean
         fun buildWorkInput(isUrgent: Boolean, prefetchSlot: String, complementLockOnly: Boolean): Data
-        fun manualFailureMessage(outcome: WallpaperJobOutcome): String
-        fun onManualUrgentSuccess()
+        fun onManualRefreshInterrupted()
+        fun onManualRefreshStarted(id: UUID, generation: Long)
+        fun onManualRefreshEnded(id: UUID, applied: WallpaperApplyResult?)
+        fun onManualUrgentSuccess(outcome: WallpaperJobOutcome)
         fun onManualUrgentFailure(outcome: WallpaperJobOutcome)
-        fun onBackgroundUrgentFinished(succeeded: Boolean)
+        fun onBackgroundUrgentFinished(outcome: WallpaperJobOutcome)
         fun onLockComplementFinished(succeeded: Boolean)
-        fun onAutoApplyFinished(succeeded: Boolean)
+        fun onAutoApplyFinished(outcome: WallpaperJobOutcome)
         fun refillPrefetchSlots()
     }
 
@@ -48,6 +50,9 @@ class RefreshWorkController(
 
     private var lastHandledUrgentWorkId: UUID? = null
     private var currentManualWorkId: UUID? = null
+    private var submittingId: UUID? = null
+    private var checkingMissingId: UUID? = null
+    private var manualStatus = R.string.status_summoning
     private var currentComplementWorkId: UUID? = null
     private var lastHandledComplementWorkId: UUID? = null
     private var lastHandledAutoWorkId: UUID? = null
@@ -63,7 +68,7 @@ class RefreshWorkController(
         if (manualRefreshInProgress) {
             binding.progressBar.visibility = View.VISIBLE
             binding.btnUpdate.isEnabled = false
-            binding.btnUpdate.text = activity.getString(R.string.status_summoning)
+            binding.btnUpdate.text = activity.getString(manualStatus)
         } else {
             binding.progressBar.visibility = if (applyBusy) View.VISIBLE else View.GONE
             // Background work is replaceable by a user action; it must not make Refresh inert.
@@ -96,7 +101,8 @@ class RefreshWorkController(
                 binding.progressBar.visibility = View.VISIBLE
                 binding.btnUpdate.isEnabled = false
             }
-            binding.btnUpdate.text = activity.getString(statusFor(active))
+            manualStatus = statusFor(active)
+            binding.btnUpdate.text = activity.getString(manualStatus)
             return
         }
         activeInfos.firstOrNull { it.state.isFinished }?.let { info ->
@@ -105,27 +111,60 @@ class RefreshWorkController(
                 WorkInfo.State.FAILED -> handleApplyUrgentFinished(false, info)
                 WorkInfo.State.CANCELLED -> {
                     lastHandledUrgentWorkId = info.id
-                    manualRefreshInProgress = false
-                    currentManualWorkId = null
-                    WallpaperPrefs.clearActiveManualWorkId(prefs)
-                    resetRefreshButton()
+                    endManualWork(info.id)
+                    callbacks.onManualRefreshInterrupted()
                 }
                 else -> Unit
             }
             return
         }
-        if (activeInfos.isEmpty() && WallpaperPrefs.isActiveManualWorkStale(prefs)) {
-            currentManualWorkId = null
-            manualRefreshInProgress = false
-            WallpaperPrefs.clearActiveManualWorkId(prefs)
-            resetRefreshButton()
-            return
-        }
-        // enqueue 与 LiveData 首次发射之间可能短暂无记录；保留 active id，等待下一次状态。
+        // A replaced/pruned work row may never trigger another emission: confirm a missing ID
+        // after enqueue commits, instead of leaving Refresh disabled until a timeout/onResume.
         manualRefreshInProgress = true
         binding.progressBar.visibility = View.VISIBLE
         binding.btnUpdate.isEnabled = false
-        binding.btnUpdate.text = activity.getString(R.string.status_summoning)
+        binding.btnUpdate.text = activity.getString(manualStatus)
+        if (activeInfos.isEmpty()) confirmMissingManualWork(activeId)
+    }
+
+    private fun confirmMissingManualWork(id: UUID) {
+        if (submittingId == id || checkingMissingId == id) return
+        checkingMissingId = id
+        val query = WorkManager.getInstance(activity).getWorkInfoById(id)
+        query.addListener(
+            {
+                if (checkingMissingId == id) checkingMissingId = null
+                if (currentManualWorkId == id && !callbacks.isFinishing()) {
+                    val info = try {
+                        query.get()
+                    } catch (_: Exception) {
+                        return@addListener
+                    }
+                    when {
+                        info == null || WallpaperWorkNames.TAG_MANUAL_REFRESH !in info.tags -> {
+                            endManualWork(id)
+                            callbacks.onManualRefreshInterrupted()
+                        }
+                        info.state.isFinished -> reconcileRefreshButton(listOf(info))
+                        else -> Unit
+                    }
+                }
+            },
+            ContextCompat.getMainExecutor(activity),
+        )
+    }
+
+    private fun endManualWork(id: UUID, applied: WallpaperApplyResult? = null) {
+        if (currentManualWorkId != id) return
+        callbacks.onManualRefreshEnded(id, applied)
+        currentManualWorkId = null
+        manualRefreshInProgress = false
+        val prefs = WallpaperPrefs.prefs(activity)
+        if (WallpaperPrefs.readActiveManualWorkId(prefs) == id.toString()) {
+            WallpaperPrefs.clearActiveManualWorkId(prefs)
+        }
+        manualStatus = R.string.status_summoning
+        resetRefreshButton()
     }
 
     fun handleApplyUrgentFinished(succeeded: Boolean, info: WorkInfo) {
@@ -136,28 +175,31 @@ class RefreshWorkController(
             val activeId =
                 currentManualWorkId
                     ?: WallpaperPrefs.readActiveManualWorkId(prefs)?.let { runCatching { UUID.fromString(it) }.getOrNull() }
-            if (activeId != null && info.id != activeId) return
+            if (info.id != activeId) return
+            currentManualWorkId = activeId
             lastHandledUrgentWorkId = info.id
-            currentManualWorkId = null
             WallpaperPrefs.saveLastHandledUrgentWorkId(prefs, info.id)
-            WallpaperPrefs.clearActiveManualWorkId(prefs)
             val outcome = WallpaperJobOutcome.fromWorkData(info.outputData)
-            val jobSucceeded = succeeded && outcome.ok
-            manualRefreshInProgress = false
-            resetRefreshButton()
-            if (jobSucceeded) {
-                callbacks.onManualUrgentSuccess()
+            endManualWork(info.id, outcome.applyResult.takeUnless { outcome.superseded })
+            if (outcome.superseded) return
+            if (info.outputData == Data.EMPTY) {
+                callbacks.onManualRefreshInterrupted()
+                return
+            }
+            if (succeeded && outcome.ok && outcome.hasAcceptedTarget) {
+                callbacks.onManualUrgentSuccess(outcome)
                 callbacks.refillPrefetchSlots()
             } else {
-                Toast.makeText(activity, callbacks.manualFailureMessage(outcome), Toast.LENGTH_LONG).show()
                 callbacks.onManualUrgentFailure(outcome)
-                if (outcome.applyResult.homeOk) callbacks.refillPrefetchSlots()
+                if (outcome.hasAcceptedTarget) callbacks.refillPrefetchSlots()
             }
             return
         }
         lastHandledUrgentWorkId = info.id
-        callbacks.onBackgroundUrgentFinished(succeeded)
-        if (succeeded) callbacks.refillPrefetchSlots()
+        val outcome = WallpaperJobOutcome.fromWorkData(info.outputData)
+        if (outcome.superseded || info.outputData == Data.EMPTY) return
+        callbacks.onBackgroundUrgentFinished(outcome)
+        if (outcome.hasAcceptedTarget) callbacks.refillPrefetchSlots()
     }
 
     fun handleComplementFinished(succeeded: Boolean, info: WorkInfo) {
@@ -171,15 +213,20 @@ class RefreshWorkController(
         currentComplementWorkId = null
         WallpaperPrefs.saveLastHandledComplementWorkId(prefs, info.id)
         WallpaperPrefs.clearActiveComplementWorkId(prefs)
+        if (WallpaperJobOutcome.fromWorkData(info.outputData).superseded) return
         callbacks.onLockComplementFinished(succeeded)
         if (succeeded) callbacks.refillPrefetchSlots()
     }
 
-    fun handleAutoApplyFinished(succeeded: Boolean, info: WorkInfo) {
+    fun handleAutoApplyFinished(info: WorkInfo) {
         if (info.id == lastHandledAutoWorkId) return
         lastHandledAutoWorkId = info.id
-        callbacks.onAutoApplyFinished(succeeded)
-        if (succeeded) callbacks.refillPrefetchSlots()
+        // A daily chain may finish SUCCEEDED without setting anything; a FAILED worker may
+        // already have updated one screen. The wallpaper receipt determines the visible result.
+        val outcome = WallpaperJobOutcome.fromWorkData(info.outputData)
+        if (outcome.superseded || !outcome.hasAcceptedTarget) return
+        callbacks.onAutoApplyFinished(outcome)
+        callbacks.refillPrefetchSlots()
     }
 
     fun reconcileComplementWork(infos: List<WorkInfo>) {
@@ -218,7 +265,8 @@ class RefreshWorkController(
         listOf("a", "b").forEach { slot ->
             wm.cancelUniqueWork(WallpaperWorkNames.prefetchWorkName(slot))
         }
-        WallpaperPrefs.markManualRefreshRequested(WallpaperPrefs.prefs(activity))
+        val prefs = WallpaperPrefs.prefs(activity)
+        val generation = WallpaperPrefs.markManualRefreshRequested(prefs)
         resetComplementEnqueueDebounce()
         lastHandledUrgentWorkId = null
         manualRefreshInProgress = true
@@ -238,8 +286,9 @@ class RefreshWorkController(
                 .addTag(WallpaperWorkNames.TAG_MANUAL_REFRESH)
                 .build()
         currentManualWorkId = request.id
-        val prefs = WallpaperPrefs.prefs(activity)
+        submittingId = request.id
         WallpaperPrefs.saveActiveManualWorkId(prefs, request.id)
+        callbacks.onManualRefreshStarted(request.id, generation)
         val operation = wm.enqueueUniqueWork(
             WallpaperWorkNames.APPLY_URGENT,
             ExistingWorkPolicy.REPLACE,
@@ -247,15 +296,14 @@ class RefreshWorkController(
         )
         operation.result.addListener(
             {
+                if (submittingId == request.id) submittingId = null
                 try {
                     operation.result.get()
+                    if (currentManualWorkId == request.id) confirmMissingManualWork(request.id)
                 } catch (_: Exception) {
                     if (currentManualWorkId == request.id) {
-                        currentManualWorkId = null
-                        manualRefreshInProgress = false
-                        WallpaperPrefs.clearActiveManualWorkId(prefs)
-                        resetRefreshButton()
-                        Toast.makeText(activity, R.string.error_download_failed, Toast.LENGTH_LONG).show()
+                        endManualWork(request.id)
+                        callbacks.onManualRefreshInterrupted()
                     }
                 }
             },
@@ -264,16 +312,16 @@ class RefreshWorkController(
     }
 
     fun startOneTimeWork(isUrgent: Boolean, prefetchSlot: String = "a", userInitiated: Boolean = true) {
+        if (isUrgent && userInitiated) {
+            startManualRefresh()
+            return
+        }
         val wm = WorkManager.getInstance(activity)
         if (isUrgent) {
-            if (userInitiated) {
-                startManualRefresh()
-                return
-            }
-            lastHandledUrgentWorkId = null
+            // A delayed first-launch fallback may arrive after the user has already tapped Refresh.
             wm.enqueueUniqueWork(
                 WallpaperWorkNames.APPLY_URGENT,
-                ExistingWorkPolicy.REPLACE,
+                ExistingWorkPolicy.KEEP,
                 OneTimeWorkRequestBuilder<WallpaperWorker>()
                     .setBackoffCriteria(BackoffPolicy.LINEAR, 10, TimeUnit.SECONDS)
                     .setInputData(
