@@ -84,7 +84,7 @@ class WallpaperUiController(
             SearchScoring.StyleBand.NEUTRAL -> R.string.style_neutral
             SearchScoring.StyleBand.LARGE -> R.string.style_large
         }
-        binding.tvStyleDesc.text = activity.getString(R.string.artwork_preferences, selected.text, activity.getString(style), progress)
+        binding.tvStyleDesc.text = activity.getString(R.string.artwork_preferences, activity.getString(style), progress)
     }
 
     fun updateToggleButtons() {

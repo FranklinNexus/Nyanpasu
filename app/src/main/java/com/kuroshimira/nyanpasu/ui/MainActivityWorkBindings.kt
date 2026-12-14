@@ -76,7 +76,7 @@ internal class MainActivityWorkBindings(
                         ) = workInputBuilder(isUrgent, prefetchSlot, complementLockOnly)
 
                         override fun onManualRefreshInterrupted() =
-                            statusHint().showManualFailure(activity.getString(R.string.refresh_interrupted))
+                            statusHint().showManualFailure(RefreshHint(activity.getString(R.string.hint_interrupted), activity.getString(R.string.refresh_interrupted)))
 
                         private fun showAcceptedPreview(outcome: WallpaperJobOutcome) {
                             previewState.isPreviewingHome = outcome.applyResult.homeOk

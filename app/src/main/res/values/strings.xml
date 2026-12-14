@@ -24,7 +24,7 @@
     <string name="style_small">造型偏纤细</string>
     <string name="style_neutral">造型不限</string>
     <string name="style_large">造型偏丰盈</string>
-    <string name="artwork_preferences">当前：%1$s · %2$s（%3$d/100）\n按作品标签屏蔽 AI 标注和夸张造型</string>
+    <string name="artwork_preferences">%1$s · %2$d/100</string>
     
     <!-- View Indicators -->
     <string name="indicator_home">主屏预览</string>
@@ -64,15 +64,15 @@
     <string name="status_refilling">Refilling… 📦</string>
     <string name="status_summoning">Summoning… ⌛</string>
     <string name="status_searching">Searching…</string>
-    <string name="status_quick_preview">候选小图 · 尚未确认换图\n正在加载同一作品的高清图</string>
-    <string name="status_quick_preview_home">主屏已更新 · 正在载入高清预览</string>
-    <string name="status_quick_preview_lock">锁屏已更新 · 正在载入高清预览</string>
+    <string name="status_quick_preview">候选预览</string>
+    <string name="status_quick_preview_home">主屏已更新</string>
+    <string name="status_quick_preview_lock">锁屏已更新</string>
     <string name="status_processing">Processing…</string>
     <string name="status_applying">Applying…</string>
     <string name="status_saving">Saving…</string>
     <string name="status_auto_updating">Auto updating…</string>
     <string name="status_cooling_down">Please wait a moment… cooling down ☕</string>
-    <string name="status_target_waiting_for_preview">请先 Refresh 获取壁纸，再应用到主屏或锁屏。</string>
+    <string name="status_target_waiting_for_preview">先刷新获取壁纸</string>
     
     <!-- Wallpaper Update Messages -->
     <string name="wallpaper_updated_home">Home Updated! ✨</string>
@@ -90,8 +90,8 @@
     <string name="oem_background_guide_open_settings">打开应用设置</string>
     <string name="oem_background_guide_later">知道了</string>
     <string name="status_dual_fetching">正在匹配锁屏专用壁纸…</string>
-    <string name="status_dual_in_progress">后台正在获取锁屏壁纸…</string>
-    <string name="status_dual_need_refresh">锁屏壁纸未就绪，请点 Refresh</string>
+    <string name="status_dual_in_progress">正在获取锁屏图…</string>
+    <string name="status_dual_need_refresh">刷新以获取锁屏图</string>
     <string name="toast_wallpaper_applied">New wallpaper applied! ✨</string>
     <string name="toast_download_failed">下载失败或系统拒绝设置壁纸。请检查网络、更换壁纸权限；华为等机型请关闭杂志锁屏。</string>
     <string name="toast_strict_mode">Required Tag 🔒</string>
@@ -145,11 +145,19 @@
     
     <!-- Errors -->
     <string name="error_network">Network error. Please check your connection.</string>
-    <string name="refresh_last_attempt">上次 Refresh：%1$s</string>
+    <string name="hint_previous">上次刷新结果</string>
+    <string name="hint_see_details">%1$s，查看详情</string>
+    <string name="hint_timeout">图源超时</string>
+    <string name="hint_offline">网络未连接</string>
+    <string name="hint_download">图片下载失败</string>
+    <string name="hint_no_match">暂无匹配的新图</string>
+    <string name="hint_preview">预览未保存</string>
+    <string name="hint_need_target">请选择主屏或锁屏</string>
+    <string name="hint_interrupted">刷新中断</string>
     <string name="refresh_result_reason">%1$s。%2$s</string>
     <string name="refresh_result_both">主屏与锁屏已更新</string>
-    <string name="refresh_result_home">仅主屏已确认更新</string>
-    <string name="refresh_result_lock">仅锁屏已确认更新</string>
+    <string name="refresh_result_home">仅主屏已更新</string>
+    <string name="refresh_result_lock">仅锁屏已更新</string>
     <string name="refresh_result_neither">壁纸未更新</string>
     <string name="refresh_offline">未连接网络，请连接 Wi-Fi 或移动网络后再点 Refresh。</string>
     <string name="refresh_source_timeout">图源响应超时，请稍后点 Refresh 重试。</string>

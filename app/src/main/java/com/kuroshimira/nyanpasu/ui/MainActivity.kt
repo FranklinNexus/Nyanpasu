@@ -241,7 +241,7 @@ class MainActivity : AppCompatActivity() {
         binding.btnUpdate.setOnClickListener {
             wallpaperUi.bounceAnimate(it)
             if (previewState.homeState == 0 && previewState.lockState == 0) {
-                statusHint.showManualFailure(getString(R.string.refresh_need_target))
+                statusHint.showManualFailure(RefreshHint(getString(R.string.hint_need_target), getString(R.string.refresh_need_target)))
                 return@setOnClickListener
             }
             if (!NetworkStatus.isConnected(this)) {
@@ -250,7 +250,7 @@ class MainActivity : AppCompatActivity() {
                     prefs.getInt(WallpaperPrefs.KEY_R18_MODE, 0), WallpaperPrefs.readTags(prefs).first,
                 )
                 if (!reserveAllowed && !com.kuroshimira.nyanpasu.work.BackgroundPrefetchScheduler.hasPreparedForTargets(this)) {
-                    statusHint.showManualFailure(getString(R.string.refresh_offline))
+                    statusHint.showManualFailure(RefreshHint(getString(R.string.hint_offline), getString(R.string.refresh_offline)))
                     return@setOnClickListener
                 }
             }

@@ -40,7 +40,7 @@ class ArtworkPreferencesUiTest {
                 assertEquals(listOf(button), buttons.filter { it.isChecked })
                 assertEquals(listOf(button), buttons.filter { it.icon != null })
                 assertEquals(activity.getString(R.string.artwork_preferences,
-                    button.text, activity.getString(band), value), binding.tvStyleDesc.text.toString())
+                    activity.getString(band), value), binding.tvStyleDesc.text.toString())
                 val tint = requireNotNull(button.backgroundTintList)
                 assertNotEquals(tint.defaultColor, tint.getColorForState(intArrayOf(android.R.attr.state_checked), tint.defaultColor))
                 assertEquals(value, binding.seekBarStyle.progress)

@@ -7,6 +7,8 @@ import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.app.AlertDialog
+import org.robolectric.shadows.ShadowDialog
 import com.kuroshimira.nyanpasu.databinding.ActivityMainBinding
 import com.kuroshimira.nyanpasu.ui.PreviewController
 import com.kuroshimira.nyanpasu.ui.StatusHintController
@@ -38,9 +40,13 @@ class ManualRefreshFeedbackTest {
         status.showManualFailure(timeout)
         status.clear()
         status.show("Checking lock screen")
-        assertTrue(timeout.contains(activity.getString(R.string.refresh_source_timeout)))
+        assertTrue(timeout.detail.contains(activity.getString(R.string.refresh_source_timeout)))
         assertEquals(View.VISIBLE, binding.tvStatusHint.visibility)
-        assertEquals(activity.getString(R.string.refresh_last_attempt, timeout), binding.tvStatusHint.text.toString())
+        assertEquals(activity.getString(R.string.hint_timeout), binding.tvStatusHint.text.toString())
+        binding.tvStatusHint.performClick()
+        val dialog = ShadowDialog.getLatestDialog() as AlertDialog
+        assertEquals(timeout.detail, dialog.findViewById<android.widget.TextView>(android.R.id.message)?.text.toString())
+        dialog.dismiss()
         val next = newActivity()
         val nextBinding = ActivityMainBinding.inflate(next.layoutInflater)
         val reopened = StatusHintController(next, nextBinding)
@@ -49,13 +55,28 @@ class ManualRefreshFeedbackTest {
         assertEquals(View.GONE, nextBinding.tvStatusHint.visibility)
         reopened.show("Checking lock screen")
         assertEquals("Checking lock screen", nextBinding.tvStatusHint.text.toString())
+        assertFalse(nextBinding.tvStatusHint.isClickable)
+    }
+
+    @Test fun previousVersionLongMessageIsOnlyShownInDetails() {
+        val activity = Robolectric.buildActivity(AppCompatActivity::class.java).setup().get()
+        val legacy = "壁纸未更新。图源响应超时，请稍后点 Refresh 重试。"
+        activity.getSharedPreferences("manual_refresh_ui", 0).edit().putString("last_failure", legacy).commit()
+        val binding = ActivityMainBinding.inflate(activity.layoutInflater)
+        StatusHintController(activity, binding)
+        assertEquals(activity.getString(R.string.hint_timeout), binding.tvStatusHint.text.toString())
+        binding.tvStatusHint.performClick()
+        val dialog = ShadowDialog.getLatestDialog() as AlertDialog
+        assertEquals(legacy, dialog.findViewById<android.widget.TextView>(android.R.id.message)?.text.toString())
     }
 
     @Test fun reasonsAndAcceptedScreensAreReportedIndependently() {
         val activity = Robolectric.buildActivity(AppCompatActivity::class.java).setup().get()
         fun check(outcome: WallpaperJobOutcome, screen: Int, cause: Int) {
             val expected = activity.getString(R.string.refresh_result_reason, activity.getString(screen), activity.getString(cause))
-            assertEquals(expected, activity.refreshFailureMessage(outcome))
+            val message = activity.refreshFailureMessage(outcome)
+            assertEquals(expected, message.detail)
+            if (outcome.hasAcceptedTarget) assertEquals(activity.getString(screen), message.summary)
         }
         check(WallpaperJobOutcome.networkUnavailable(), R.string.refresh_result_neither, R.string.refresh_offline)
         check(WallpaperJobOutcome.downloadFailed(), R.string.refresh_result_neither, R.string.refresh_download_failed)
