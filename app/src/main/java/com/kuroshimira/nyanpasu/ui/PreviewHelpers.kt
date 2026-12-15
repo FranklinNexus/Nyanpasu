@@ -17,6 +17,8 @@ object PreviewHelpers {
 
     fun decode(file: File): Bitmap? = decode(file, MAX_PREVIEW_SIDE_PX)
 
+    internal fun decodeThumbnail(file: File): Bitmap? = decode(file, 720)
+
     fun visibleCropRect(photoView: PhotoView, imageWidth: Int, imageHeight: Int): Rect? {
         if (imageWidth <= 0 || imageHeight <= 0 || photoView.width <= 0 || photoView.height <= 0) {
             return null

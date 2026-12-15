@@ -478,6 +478,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        refreshWork.stopStatusRecovery()
         if (this::preview.isInitialized) preview.clearPreviewBitmap()
         if (this::mascot.isInitialized) mascot.destroy()
         super.onDestroy()

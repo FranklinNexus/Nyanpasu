@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.21] - 2026-12-15
+
+- Refresh shows a matching, unseen prepared wallpaper in Quick preview while the app checks for a higher-resolution copy. If the original is slow, the prepared image can still be applied.
+- If Android fails to return a refresh status, the app retries the status check and makes Refresh available again. A delayed startup download yields to a manual refresh.
+
 ## [1.2.20] - 2026-12-15
 
 - The home screen and dialogs keep their porcelain-white surfaces, cream background and soft pink controls in either system appearance. App controls, mascot lines and refresh feedback now use English.

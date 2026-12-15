@@ -29,7 +29,7 @@ internal class ManualRefreshPreview(
         session = Session(id, generation, settings, selectedSource())
     }
 
-    fun offer(id: UUID, generation: Long, settings: String?, url: String) {
+    fun offer(id: UUID, generation: Long, settings: String?, url: String, load: suspend () -> Drawable? = { fetch(url) }) {
         val active = session ?: return
         if (id != active.id || generation != active.generation || settings != active.settings) return
         if (!isCurrent(id, generation, active.settings)) {
@@ -42,7 +42,7 @@ internal class ManualRefreshPreview(
         candidate = url
         if (url.isBlank()) return
         fetchJob = scope.launch {
-            val drawable = fetch(url) ?: return@launch
+            val drawable = load() ?: return@launch
             if (session === active && candidate == url && selectedSource() == active.before &&
                 isCurrent(id, generation, active.settings) && currentCoroutineContext().isActive
             ) {
@@ -50,6 +50,13 @@ internal class ManualRefreshPreview(
                 render(drawable)
             }
         }
+    }
+
+    fun discardPrepared(id: UUID) {
+        if (session?.id != id || candidate != "prepared:$id") return
+        fetchJob?.cancel()
+        candidate = null
+        hide()
     }
 
     /** True only when a confirmed change still has the candidate thumbnail on screen. */

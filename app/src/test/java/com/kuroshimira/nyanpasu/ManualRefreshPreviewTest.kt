@@ -33,6 +33,29 @@ class ManualRefreshPreviewTest {
         fun offer(url: String) = preview.offer(id, 4L, "settings", url)
     }
 
+    @Test fun preparedPreviewShowsWithoutFetchingAndLateLocalReadsCannotCoverTheNetworkResult() = runBlocking {
+        val screen = Screen(this)
+        val key = "prepared:${screen.id}"
+        val local = ColorDrawable(7)
+        screen.preview.offer(screen.id, 4, "settings", key) { local }
+        yield()
+        assertSame(local, screen.rendered.last())
+        assertTrue(screen.pending.isEmpty())
+        screen.preview.discardPrepared(screen.id)
+        assertFalse(screen.preview.showing)
+        lateinit var late: Continuation<Drawable?>
+        screen.preview.offer(screen.id, 4, "settings", key) { suspendCoroutine { late = it } }
+        yield()
+        screen.offer("new-network-candidate")
+        yield()
+        val remote = ColorDrawable(9)
+        screen.pending.single().resume(remote)
+        yield()
+        late.resume(local)
+        yield()
+        assertSame(remote, screen.rendered.last())
+    }
+
     @Test fun quickPreviewStaysUntilAcceptedFileDecodesButNeverCoversAnEarlierFullImage() = runBlocking {
         val screen = Screen(this)
         val previous = screen.source

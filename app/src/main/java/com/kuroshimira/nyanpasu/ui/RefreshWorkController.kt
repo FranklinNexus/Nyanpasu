@@ -1,6 +1,8 @@
 package com.kuroshimira.nyanpasu.ui
 
 import android.view.View
+import android.os.Handler
+import android.os.Looper
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.work.Data
@@ -22,6 +24,7 @@ import com.kuroshimira.nyanpasu.work.WallpaperWorkObserver
 import com.kuroshimira.nyanpasu.work.WallpaperWorker
 import java.util.UUID
 import java.util.concurrent.TimeUnit
+import com.google.common.util.concurrent.ListenableFuture
 
 /** 手动 Refresh / urgent 队列的按钮状态与 WorkManager 入队。 */
 class RefreshWorkController(
@@ -29,12 +32,14 @@ class RefreshWorkController(
     private val binding: ActivityMainBinding,
     private val workObserver: () -> WallpaperWorkObserver,
     private val callbacks: Callbacks,
+    private val readWork: (UUID) -> ListenableFuture<WorkInfo?> = { WorkManager.getInstance(activity).getWorkInfoById(it) },
 ) {
 
     interface Callbacks {
         fun isFinishing(): Boolean
         fun buildWorkInput(isUrgent: Boolean, prefetchSlot: String, complementLockOnly: Boolean): Data
         fun onManualRefreshInterrupted()
+        fun onManualStatusUnavailable()
         fun onManualRefreshStarted(id: UUID, generation: Long)
         fun onManualRefreshEnded(id: UUID, applied: WallpaperApplyResult?)
         fun onManualUrgentSuccess(outcome: WallpaperJobOutcome)
@@ -50,8 +55,12 @@ class RefreshWorkController(
 
     private var lastHandledUrgentWorkId: UUID? = null
     private var currentManualWorkId: UUID? = null
+    private var unconfirmedId: UUID? = null
     private var submittingId: UUID? = null
+    private val handler = Handler(Looper.getMainLooper())
     private var checkingMissingId: UUID? = null
+    private var recoveryCallback: Runnable? = null
+    private var checkSequence = 0L
     private var manualStatus = R.string.status_summoning
     private var currentComplementWorkId: UUID? = null
     private var lastHandledComplementWorkId: UUID? = null
@@ -84,6 +93,10 @@ class RefreshWorkController(
             currentManualWorkId
                 ?: WallpaperPrefs.readActiveManualWorkId(prefs)?.let { runCatching { UUID.fromString(it) }.getOrNull() }
         if (activeId == null) {
+            manualInfos.firstOrNull { it.id == unconfirmedId && it.state.isFinished }?.let {
+                if (it.state != WorkInfo.State.CANCELLED) handleApplyUrgentFinished(it.state == WorkInfo.State.SUCCEEDED, it)
+                unconfirmedId = null
+            }
             if (manualRefreshInProgress) {
                 manualRefreshInProgress = false
                 resetRefreshButton()
@@ -92,10 +105,9 @@ class RefreshWorkController(
         }
         currentManualWorkId = activeId
         val activeInfos = manualInfos.filter { it.id == activeId }
-        if (activeInfos.any { it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.ENQUEUED }) {
-            val active =
-                activeInfos.firstOrNull { it.state == WorkInfo.State.RUNNING }
-                    ?: activeInfos.first { it.state == WorkInfo.State.ENQUEUED }
+        val active = activeInfos.firstOrNull { !it.state.isFinished }
+        if (active != null) {
+            stopStatusRecovery()
             if (!manualRefreshInProgress) {
                 manualRefreshInProgress = true
                 binding.progressBar.visibility = View.VISIBLE
@@ -103,6 +115,10 @@ class RefreshWorkController(
             }
             manualStatus = statusFor(active)
             binding.btnUpdate.text = activity.getString(manualStatus)
+            // A terminal LiveData emission may be lost across pause/resume; read the same row again.
+            deferStatus(8_000L) {
+                if (currentManualWorkId == activeId && !callbacks.isFinishing()) confirmMissingManualWork(activeId)
+            }
             return
         }
         activeInfos.firstOrNull { it.state.isFinished }?.let { info ->
@@ -129,33 +145,57 @@ class RefreshWorkController(
 
     private fun confirmMissingManualWork(id: UUID) {
         if (submittingId == id || checkingMissingId == id) return
+        stopStatusRecovery()
         checkingMissingId = id
-        val query = WorkManager.getInstance(activity).getWorkInfoById(id)
-        query.addListener(
-            {
-                if (checkingMissingId == id) checkingMissingId = null
-                if (currentManualWorkId == id && !callbacks.isFinishing()) {
-                    val info = try {
-                        query.get()
-                    } catch (_: Exception) {
-                        return@addListener
-                    }
-                    when {
-                        info == null || WallpaperWorkNames.TAG_MANUAL_REFRESH !in info.tags -> {
-                            endManualWork(id)
-                            callbacks.onManualRefreshInterrupted()
-                        }
-                        info.state.isFinished -> reconcileRefreshButton(listOf(info))
-                        else -> Unit
-                    }
-                }
-            },
-            ContextCompat.getMainExecutor(activity),
-        )
+        readStatus(id, 0)
+    }
+
+    // Only read WorkManager here. Retrying a status check must never enqueue a second wallpaper change.
+    private fun readStatus(id: UUID, attempt: Int) {
+        val ticket = ++checkSequence
+        fun current() = ticket == checkSequence && currentManualWorkId == id && !callbacks.isFinishing()
+        fun retry() {
+            if (!current()) return
+            stopStatusRecovery()
+            if (attempt == 2) {
+                endManualWork(id)
+                unconfirmedId = id
+                callbacks.onManualStatusUnavailable()
+                return
+            }
+            checkingMissingId = id
+            deferStatus(500L shl attempt) { if (checkingMissingId == id && !callbacks.isFinishing()) readStatus(id, attempt + 1) }
+        }
+        deferStatus(2_000L) { retry() }
+        try {
+            val query = readWork(id)
+            query.addListener({
+                if (!current()) return@addListener
+                val info = try { query.get() } catch (_: Exception) { retry(); return@addListener }
+                stopStatusRecovery()
+                if (info == null || WallpaperWorkNames.TAG_MANUAL_REFRESH !in info.tags) {
+                    endManualWork(id)
+                    callbacks.onManualRefreshInterrupted()
+                } else reconcileRefreshButton(listOf(info))
+            }, ContextCompat.getMainExecutor(activity))
+        } catch (_: Exception) { retry() }
+    }
+
+    private fun deferStatus(delay: Long, action: () -> Unit) {
+        recoveryCallback?.let(handler::removeCallbacks)
+        recoveryCallback = Runnable(action).also { handler.postDelayed(it, delay) }
+    }
+
+    fun stopStatusRecovery() {
+        checkSequence++
+        checkingMissingId = null
+        recoveryCallback?.let(handler::removeCallbacks)
+        recoveryCallback = null
     }
 
     private fun endManualWork(id: UUID, applied: WallpaperApplyResult? = null) {
         if (currentManualWorkId != id) return
+        stopStatusRecovery()
         callbacks.onManualRefreshEnded(id, applied)
         currentManualWorkId = null
         manualRefreshInProgress = false
@@ -175,7 +215,9 @@ class RefreshWorkController(
             val activeId =
                 currentManualWorkId
                     ?: WallpaperPrefs.readActiveManualWorkId(prefs)?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+                    ?: unconfirmedId
             if (info.id != activeId) return
+            unconfirmedId = null
             currentManualWorkId = activeId
             lastHandledUrgentWorkId = info.id
             WallpaperPrefs.saveLastHandledUrgentWorkId(prefs, info.id)
@@ -257,6 +299,7 @@ class RefreshWorkController(
     /** 用户点 Refresh：取消 complement / 后台 urgent，强制入队手动任务。 */
     fun startManualRefresh() {
         if (manualRefreshInProgress) return
+        unconfirmedId = null
         val wm = WorkManager.getInstance(activity)
         // 用户操作优先：自动/补图任务可稍后由调度器恢复，不能让退避中的后台任务锁死按钮。
         wm.cancelUniqueWork(WallpaperWorkNames.APPLY_AUTO)

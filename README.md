@@ -6,7 +6,7 @@
 </p>
 <p align="center">
   <a href="https://github.com/FranklinNexus/Nyanpasu/releases/latest">Published APK (1.2.5)</a> ·
-  <a href="https://github.com/FranklinNexus/Nyanpasu/tree/ui/compact-home-hints">Preview source (1.2.20)</a> ·
+  <a href="https://github.com/FranklinNexus/Nyanpasu/tree/ui/compact-home-hints">Preview source (1.2.21)</a> ·
   <a href="#build-it-yourself">Build from source</a>
 </p>
 
@@ -21,7 +21,7 @@
 
 1. Tap **Home** or **Lock** to cycle through **heart**, **star** and **off**. Two hearts or two stars share one wallpaper. A heart and a star get different pictures. Leave a screen off to keep its current wallpaper.
 2. Choose **Pure** for all-ages artwork. Add a tag if you have something in mind: **Required** keeps it in the search; **Preferred** leaves room for other results.
-3. Tap **Refresh**. On a slow connection, a **Quick preview** may appear while the wallpaper downloads. Once it’s set, tap the picture to switch between the Home and Lock previews.
+3. Tap **Refresh**. If a matching picture is ready on your device, **Quick preview** shows it while the app checks for a sharper copy. Otherwise, you may see a thumbnail as the wallpaper downloads. Once it’s set, tap the picture to switch between the Home and Lock previews.
 
 ## Make it yours
 

@@ -9,6 +9,7 @@ import com.kuroshimira.nyanpasu.wallpaper.WallpaperApplyResult
 import com.kuroshimira.nyanpasu.wallpaper.WallpaperFiles
 import com.kuroshimira.nyanpasu.wallpaper.WallpaperPrefs
 import com.kuroshimira.nyanpasu.work.PreparedWallpaperApplier
+import com.kuroshimira.nyanpasu.ui.PreparedPreview
 import com.kuroshimira.nyanpasu.work.SameArtworkUpgrade
 import com.kuroshimira.nyanpasu.work.WallpaperJobRunner
 import kotlinx.coroutines.CompletableDeferred
@@ -50,6 +51,22 @@ class SameArtworkUpgradeTest {
         assertTrue(outcome.ok)
         assertEquals(source, WallpaperPrefs.readBufferSourceUrl(prefs, slot))
         assertEquals(spec(source), WallpaperPrefs.readBufferUpgrade(prefs, slot))
+    }
+
+    @Test fun localPreviewUsesThePreparedHomeWhileTheOriginalIsUnavailableAndDoesNotConsumeEitherSlot() = runBlocking {
+        fill("a", home, Color.RED)
+        val settings = WallpaperPrefs.prefetchSnapshotFingerprint(prefs)
+        val generation = WallpaperPrefs.readManualRefreshGeneration(prefs)
+        assertNull(PreparedPreview.load(ctx, settings, generation))
+        fill("b", lock, Color.WHITE)
+        val preview = checkNotNull(PreparedPreview.load(ctx, settings, generation))
+        try { assertEquals(Color.RED, preview.getPixel(0, 0)) } finally { preview.recycle() }
+        assertFalse(WallpaperFiles.hasHomeWallpaper(ctx))
+        assertEquals(lock, WallpaperPrefs.readBufferSourceUrl(prefs, "b"))
+        assertNull(PreparedPreview.load(ctx, "other settings", generation))
+        assertNull(PreparedPreview.load(ctx, settings, generation + 1))
+        WallpaperPrefs.appendRecentImageFingerprint(prefs, checkNotNull(WallpaperPrefs.readBufferImageFingerprint(prefs, "b")))
+        assertNull(PreparedPreview.load(ctx, settings, generation))
     }
 
     @Test fun preparedPairUpgradesOneOriginalAndKeepsOtherSampleInSingleWrite() = runBlocking {

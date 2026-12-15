@@ -59,8 +59,12 @@ class PrefetchCoordinator(
 
     /** 预取完成 / 冷启动：尝试 buffer 或 lock-only 预取，必要时 urgent 下载。 */
     private suspend fun applyPrefetchIfNeeded(fallbackToUrgent: Boolean) {
+        val prefs = WallpaperPrefs.prefs(context)
+        val generation = WallpaperPrefs.readManualRefreshGeneration(prefs)
+        fun noManualRefresh() = WallpaperPrefs.readActiveManualWorkId(prefs) == null &&
+            generation == WallpaperPrefs.readManualRefreshGeneration(prefs)
+        if (!noManualRefresh()) return
         if (!WallpaperFiles.isDualWallpaperComplete(context)) {
-            val prefs = WallpaperPrefs.prefs(context)
             val (homeState, lockState) = WallpaperPrefs.readHomeLockState(prefs)
             if (WallpaperTargetMode.isDualMode(homeState, lockState) &&
                 WallpaperFiles.hasHomeWallpaper(context)
@@ -72,7 +76,7 @@ class PrefetchCoordinator(
         if (hasAppliedWallpaper()) return
         val outcome =
             try {
-                PreparedWallpaperApplier.tryApply(context)
+                PreparedWallpaperApplier.tryApply(context, canConsume = ::noManualRefresh)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -80,6 +84,7 @@ class PrefetchCoordinator(
                 callbacks.onWallpaperApplyFailed(context.getString(R.string.error_wallpaper_sync_failed))
                 return
             }
+        if (!noManualRefresh()) return
         if (outcome != null) {
             if (outcome.superseded) return
             if (outcome.hasAcceptedTarget) {
@@ -97,7 +102,7 @@ class PrefetchCoordinator(
             }
             return
         }
-        if (fallbackToUrgent) {
+        if (fallbackToUrgent && !hasAppliedWallpaper()) {
             callbacks.enqueueUrgentDownload()
         } else {
             refillEmptySlots(force = true)

@@ -83,10 +83,19 @@ class PreviewController(
         // The first download belongs to Home in dual mode, and Lock in lock-only mode.
         state.isPreviewingHome = state.homeState > 0
         loadPreview()
-        quickPreview.begin(id, generation, WallpaperPrefs.prefetchSnapshotFingerprint(WallpaperPrefs.prefs(activity)))
+        val settings = WallpaperPrefs.prefetchSnapshotFingerprint(WallpaperPrefs.prefs(activity))
+        quickPreview.begin(id, generation, settings)
+        quickPreview.offer(id, generation, settings, "prepared:$id") {
+            PreparedPreview.load(activity.applicationContext, settings, generation)?.let {
+                BitmapDrawable(activity.resources, it)
+            }
+        }
     }
 
     fun manualPreviewProgress(id: UUID, data: Data) {
+        // The worker rejected or missed the prepared slots and switched to a network search.
+        if (data.getString(WallpaperWorker.PROGRESS_PHASE) == WallpaperWorker.PHASE_SEARCHING &&
+            data.getString(WallpaperWorker.PROGRESS_PREVIEW_URL).isNullOrEmpty()) quickPreview.discardPrepared(id)
         val url = data.getString(WallpaperWorker.PROGRESS_PREVIEW_URL) ?: return
         quickPreview.offer(id, data.getLong(WallpaperWorker.PROGRESS_PREVIEW_GENERATION, -1L),
             data.getString(WallpaperWorker.PROGRESS_PREVIEW_FINGERPRINT), url)

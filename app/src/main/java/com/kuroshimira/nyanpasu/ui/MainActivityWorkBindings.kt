@@ -78,6 +78,11 @@ internal class MainActivityWorkBindings(
                         override fun onManualRefreshInterrupted() =
                             statusHint().showManualFailure(RefreshHint(activity.getString(R.string.hint_interrupted), activity.getString(R.string.refresh_interrupted)))
 
+                        override fun onManualStatusUnavailable() {
+                            preview().loadPreview()
+                            statusHint().show(RefreshHint(activity.getString(R.string.hint_status_unknown), activity.getString(R.string.refresh_status_unknown)))
+                        }
+
                         private fun showAcceptedPreview(outcome: WallpaperJobOutcome) {
                             previewState.isPreviewingHome = outcome.applyResult.homeOk
                             preview().loadPreview()

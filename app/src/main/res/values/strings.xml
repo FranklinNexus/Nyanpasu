@@ -155,6 +155,8 @@
     <string name="hint_preview">Preview not saved</string>
     <string name="hint_need_target">Choose a screen</string>
     <string name="hint_interrupted">Refresh interrupted</string>
+    <string name="hint_status_unknown">Check wallpaper</string>
+    <string name="refresh_status_unknown">The refresh status is unavailable. Check your wallpaper before tapping Refresh again.</string>
     <string name="refresh_result_reason">%1$s. %2$s</string>
     <string name="refresh_result_both">Home and Lock updated</string>
     <string name="refresh_result_home">Only Home updated</string>
