@@ -11,10 +11,9 @@
 </p>
 
 <p align="center">
-  <a href="docs/images/home-preview.png"><img src="docs/images/home-preview.png" alt="Nyanpasu after Refresh: Pepper and her cat fly above the clouds. Home is selected and Lock is off." width="320"></a>
+  <a href="docs/images/home-preview.jpg"><img src="docs/images/home-preview.jpg" alt="Nyanpasu’s Home preview shows Megumin in her red wizard hat. Mix mode is selected." width="320"></a>
   <br>
-  <sub>Captured in an Android emulator after tapping <strong>Refresh</strong> in 1.2.20.</sub><br>
-  <sub>From the app’s offline collection: <a href="https://www.peppercarrot.com/0_sources/0ther/artworks/hi-res/2016-02-24_vertical-cover_remake_by-David-Revoy.jpg"><em>Vertical cover remake</em></a> (2016) by David Revoy · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. The app crops the artwork to fit.</sub>
+  <sub>Home preview in Mix mode, with auto-refresh set to every 6 hours.</sub>
 </p>
 
 ## Your first wallpaper
