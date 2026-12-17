@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.22] - 2026-12-17
+
+- Tapping the preview during Refresh keeps the new thumbnail in place. Home and Lock previews can be switched again after the refresh settles.
+
 ## [1.2.21] - 2026-12-15
 
 - Refresh shows a matching, unseen prepared wallpaper in Quick preview while the app checks for a higher-resolution copy. If the original is slow, the prepared image can still be applied.

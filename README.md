@@ -6,7 +6,7 @@
 </p>
 <p align="center">
   <a href="https://github.com/FranklinNexus/Nyanpasu/releases/latest">Published APK (1.2.5)</a> ·
-  <a href="https://github.com/FranklinNexus/Nyanpasu/tree/ui/compact-home-hints">Preview source (1.2.21)</a> ·
+  <a href="https://github.com/FranklinNexus/Nyanpasu/tree/ui/compact-home-hints">Preview source (1.2.22)</a> ·
   <a href="#build-it-yourself">Build from source</a>
 </p>
 

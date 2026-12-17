@@ -119,6 +119,7 @@ class MainActivity : AppCompatActivity() {
 
         preview.setupAspectRatio()
         preview.bindPreviewSwitch {
+            if (refreshWork.manualRefreshInProgress) return@bindPreviewSwitch
             if (preview.toggleDualPreviewIfPossible()) {
                 binding.ivPreview.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
             } else {

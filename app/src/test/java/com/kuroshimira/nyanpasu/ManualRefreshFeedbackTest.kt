@@ -16,9 +16,11 @@ import com.kuroshimira.nyanpasu.ui.WallpaperPreviewState
 import com.kuroshimira.nyanpasu.ui.refreshFailureMessage
 import com.kuroshimira.nyanpasu.ui.restoreRefreshHint
 import com.kuroshimira.nyanpasu.wallpaper.WallpaperApplyResult
+import com.kuroshimira.nyanpasu.wallpaper.WallpaperPrefs
 import com.kuroshimira.nyanpasu.work.WallpaperFailureKind
 import com.kuroshimira.nyanpasu.work.WallpaperJobOutcome
 import java.time.Duration
+import java.util.UUID
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import org.junit.Assert.*
@@ -122,6 +124,33 @@ class ManualRefreshFeedbackTest {
             assertEquals(1, switches)
             binding.tvViewIndicator.performClick()
             assertEquals(2, switches)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun tappingHomePreviewDoesNotSwitchTargetsUntilRefreshEnds() {
+        val activity = Robolectric.buildActivity(AppCompatActivity::class.java).setup().get()
+        val binding = ActivityMainBinding.inflate(activity.layoutInflater)
+        val scope = MainScope()
+        try {
+            val state = WallpaperPreviewState(1, 2)
+            val preview = PreviewController(activity, binding, scope, state)
+            preview.bindPreviewSwitch { preview.toggleDualPreviewIfPossible() }
+            val id = UUID.randomUUID()
+            val prefs = WallpaperPrefs.prefs(activity)
+            val generation = WallpaperPrefs.markManualRefreshRequested(prefs)
+            WallpaperPrefs.saveActiveManualWorkId(prefs, id)
+            preview.beginManualPreview(id, generation)
+
+            assertTrue(binding.tvViewIndicator.performClick())
+            assertTrue(state.isPreviewingHome)
+            assertEquals(activity.getString(R.string.indicator_home), binding.tvViewIndicator.text)
+
+            preview.finishManualPreview(id, accepted = false)
+            assertTrue(binding.tvViewIndicator.performClick())
+            assertFalse(state.isPreviewingHome)
+            assertEquals(activity.getString(R.string.indicator_lock), binding.tvViewIndicator.text)
         } finally {
             scope.cancel()
         }

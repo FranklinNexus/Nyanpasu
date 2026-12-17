@@ -171,8 +171,9 @@ class PreviewController(
     }
 
     fun toggleDualPreviewIfPossible(): Boolean {
+        // The provisional image belongs to the refresh target until the stored image takes over.
+        if (quickPreview.isActive) return false
         if (!WallpaperTargetMode.isDualMode(state.homeState, state.lockState)) return false
-        dismissManualPreview()
         state.isPreviewingHome = !state.isPreviewingHome
         binding.ivPreview.setScale(1f, false)
         loadPreview()

@@ -59,6 +59,7 @@ class ManualRefreshPreviewTest {
     @Test fun quickPreviewStaysUntilAcceptedFileDecodesButNeverCoversAnEarlierFullImage() = runBlocking {
         val screen = Screen(this)
         val previous = screen.source
+        assertTrue(screen.preview.isActive)
         screen.offer("thumbnail")
         yield()
         screen.pending.single().resume(ColorDrawable(0))
@@ -71,8 +72,10 @@ class ManualRefreshPreviewTest {
         assertFalse(screen.preview.finish(UUID.randomUUID(), accepted = true, displayed = previous))
         assertTrue(screen.preview.finish(screen.id, accepted = true, displayed = previous))
         assertTrue(screen.preview.showing)
+        assertTrue(screen.preview.isActive)
         assertTrue(screen.preview.onStoredDecode(full))
         assertFalse(screen.preview.showing)
+        assertFalse(screen.preview.isActive)
         screen.offer("late progress")
         yield()
         assertEquals(1, screen.pending.size)

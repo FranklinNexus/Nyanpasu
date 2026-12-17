@@ -21,6 +21,9 @@ internal class ManualRefreshPreview(
     private var candidate: String? = null
     private var fetchJob: Job? = null
     private var awaitingDecode: PreviewSource? = null
+    val isActive: Boolean
+        get() = session != null || awaitingDecode != null
+
     var showing = false
         private set
 
