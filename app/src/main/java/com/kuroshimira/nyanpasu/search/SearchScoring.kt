@@ -42,8 +42,8 @@ internal object SearchScoring {
                 if (relaxed) "small_breasts|flat_chest|petite|medium_breasts"
                 else "small_breasts|flat_chest|petite"
             StyleBand.LARGE ->
-                if (relaxed) "huge_breasts|large_breasts|gigantic_breasts|medium_breasts"
-                else "huge_breasts|large_breasts|gigantic_breasts"
+                if (relaxed) "large_breasts|medium_breasts"
+                else "large_breasts"
             StyleBand.NEUTRAL -> null
         }
 }

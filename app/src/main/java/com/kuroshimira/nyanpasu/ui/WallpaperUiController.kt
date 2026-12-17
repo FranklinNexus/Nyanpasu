@@ -4,7 +4,6 @@ import android.content.ContentValues
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.ColorStateList
-import android.graphics.Color
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
@@ -14,13 +13,13 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.animation.OvershootInterpolator
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.kuroshimira.nyanpasu.R
+import com.kuroshimira.nyanpasu.search.SearchScoring
 import com.kuroshimira.nyanpasu.databinding.ActivityMainBinding
-import com.kuroshimira.nyanpasu.wallpaper.WallpaperFiles
 import com.kuroshimira.nyanpasu.wallpaper.WallpaperHistory
 import com.kuroshimira.nyanpasu.wallpaper.WallpaperPrefs
 import kotlinx.coroutines.CoroutineScope
@@ -37,7 +36,7 @@ class WallpaperUiController(
     private val activity: AppCompatActivity,
     private val binding: ActivityMainBinding,
     private val scope: CoroutineScope,
-    private val previewState: PreviewController.State,
+    private val previewState: WallpaperPreviewState,
     private val preview: () -> PreviewController,
     private val onFirstLaunchComplete: () -> Unit,
 ) {
@@ -71,42 +70,25 @@ class WallpaperUiController(
         }
     }
 
-    fun updateKaomoji(progress: Int) {
-        binding.tvStyleDesc.text =
-            when (progress) {
-                in 0..20 -> "( ˶˘ ³˘)🍬"
-                in 21..40 -> "(｡•́‿•́｡)✨"
-                in 80..100 -> "(⁄ ⁄>⁄ ▽ ⁄<⁄ ⁄)💋"
-                in 60..79 -> "(¬‿¬)🍷"
-                else -> "(・_・)🎲"
-            }
+    fun showArtworkPreferences(progress: Int) {
+        val selectedId = binding.toggleGroupMode.checkedButtonId
+        val choices = listOf(binding.btnModeSafe, binding.btnModeMix, binding.btnModeR18)
+        val selected = choices.firstOrNull { it.id == selectedId } ?: return
+        for (button in choices) {
+            val checked = button === selected
+            if (checked != (button.icon != null)) button.setIconResource(if (checked) R.drawable.ic_check_bold else 0)
+        }
+        val style = when (SearchScoring.styleBand(progress)) {
+            SearchScoring.StyleBand.SMALL -> R.string.style_small
+            SearchScoring.StyleBand.NEUTRAL -> R.string.style_neutral
+            SearchScoring.StyleBand.LARGE -> R.string.style_large
+        }
+        binding.tvStyleDesc.text = activity.getString(R.string.artwork_preferences, activity.getString(style), progress)
     }
 
     fun updateToggleButtons() {
-        val pink = ColorStateList.valueOf(activity.getColor(R.color.brand_pink))
-        val blue = ColorStateList.valueOf(activity.getColor(R.color.brand_blue))
-        val gray = ColorStateList.valueOf(Color.parseColor("#E0E0E0"))
-        val inactiveText = activity.getColor(R.color.inactive_control_text)
-        when (previewState.homeState) {
-            1 -> setupButton(binding.btnToggleHome, pink, R.drawable.ic_check_bold, activity.getColor(R.color.button_on_text))
-            2 -> setupButton(binding.btnToggleHome, blue, R.drawable.ic_check_bold, activity.getColor(R.color.button_on_text))
-            else -> setupButton(binding.btnToggleHome, gray, android.R.drawable.checkbox_off_background, inactiveText)
-        }
-        when (previewState.lockState) {
-            1 -> setupButton(binding.btnToggleLock, pink, R.drawable.ic_check_bold, activity.getColor(R.color.button_on_text))
-            2 -> setupButton(binding.btnToggleLock, blue, R.drawable.ic_check_bold, activity.getColor(R.color.button_on_text))
-            else -> setupButton(binding.btnToggleLock, gray, android.R.drawable.checkbox_off_background, inactiveText)
-        }
-        updateTargetButtonAccessibility(
-            binding.btnToggleHome,
-            R.string.accessibility_home_btn,
-            previewState.homeState,
-        )
-        updateTargetButtonAccessibility(
-            binding.btnToggleLock,
-            R.string.accessibility_lock_btn,
-            previewState.lockState,
-        )
+        updateTargetButton(binding.btnToggleHome, R.string.accessibility_home_btn, previewState.homeState)
+        updateTargetButton(binding.btnToggleLock, R.string.accessibility_lock_btn, previewState.lockState)
         preview().loadPreview()
     }
 
@@ -136,14 +118,8 @@ class WallpaperUiController(
     }
 
     fun saveCurrentToGallery() {
-        val lockFile = WallpaperFiles.lockFile(activity)
-        val file =
-            when {
-                previewState.isPreviewingHome -> WallpaperFiles.homeFile(activity)
-                lockFile.exists() && lockFile.length() > 0L -> lockFile
-                else -> WallpaperFiles.homeFile(activity)
-            }
-        if (!file.exists()) {
+        val file = preview().displayedFile()
+        if (file == null) {
             toast(R.string.toast_nothing_to_save, Toast.LENGTH_SHORT)
             return
         }
@@ -163,7 +139,7 @@ class WallpaperUiController(
     fun showWelcomeDialogIfNeeded() {
         val prefs = WallpaperPrefs.prefs(activity)
         if (!WallpaperPrefs.isFirstLaunch(prefs)) return
-        AlertDialog.Builder(activity)
+        MaterialAlertDialogBuilder(activity)
             .setTitle(R.string.welcome_title)
             .setMessage(R.string.welcome_message)
             .setPositiveButton(R.string.welcome_btn_start) { _, _ ->
@@ -181,23 +157,15 @@ class WallpaperUiController(
         }
     }
 
-    private fun setupButton(button: MaterialButton, tint: ColorStateList, icon: Int, textColor: Int) {
-        button.backgroundTintList = tint
-        button.setTextColor(textColor)
-        button.iconTint = ColorStateList.valueOf(textColor)
-        button.setIconResource(icon)
-    }
-
-    private fun updateTargetButtonAccessibility(
-        button: MaterialButton,
-        labelRes: Int,
-        state: Int,
-    ) {
+    private fun updateTargetButton(button: MaterialButton, labelRes: Int, state: Int) {
+        val group = WallpaperGroupStyle.forState(state)
+        val ink = activity.getColor(if (group == WallpaperGroupStyle.OFF) R.color.text_secondary else R.color.button_on_text)
+        button.backgroundTintList = ColorStateList.valueOf(activity.getColor(group.fill))
+        button.setTextColor(ink)
+        button.iconTint = ColorStateList.valueOf(ink)
+        button.setIconResource(group.mark)
         button.contentDescription = activity.getString(labelRes)
-        ViewCompat.setStateDescription(
-            button,
-            activity.getString(wallpaperTargetStateDescriptionRes(state)),
-        )
+        ViewCompat.setStateDescription(button, activity.getString(wallpaperTargetStateDescriptionRes(state)))
     }
 
     private fun toast(resId: Int, duration: Int) {
@@ -205,12 +173,21 @@ class WallpaperUiController(
     }
 }
 
-internal fun wallpaperTargetStateDescriptionRes(state: Int): Int =
-    when (state) {
-        1 -> R.string.accessibility_wallpaper_group_pink
-        2 -> R.string.accessibility_wallpaper_group_blue
-        else -> R.string.accessibility_wallpaper_off
+internal enum class WallpaperGroupStyle(val fill: Int, val mark: Int, val description: Int) {
+    OFF(R.color.control_inactive, R.drawable.ic_group_off, R.string.accessibility_wallpaper_off),
+    HEART(R.color.brand_pink, R.drawable.ic_group_heart, R.string.accessibility_wallpaper_group_heart),
+    STAR(R.color.brand_blush, R.drawable.ic_group_star, R.string.accessibility_wallpaper_group_star);
+
+    companion object {
+        fun forState(state: Int) = when (state) {
+            1 -> HEART
+            2 -> STAR
+            else -> OFF
+        }
     }
+}
+
+internal fun wallpaperTargetStateDescriptionRes(state: Int): Int = WallpaperGroupStyle.forState(state).description
 
 internal enum class GallerySaveResult { Ok, PermissionDenied, Failed }
 

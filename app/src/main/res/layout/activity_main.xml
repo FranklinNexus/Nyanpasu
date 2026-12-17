@@ -4,6 +4,7 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="@color/app_background"
     android:fitsSystemWindows="true"
     tools:context=".ui.MainActivity">
 
@@ -15,8 +16,8 @@
         android:gravity="center_vertical"
         android:paddingStart="20dp"
         android:paddingEnd="20dp"
-        android:paddingTop="12dp"
-        android:paddingBottom="12dp"
+        android:paddingTop="4dp"
+        android:paddingBottom="4dp"
         app:layout_constraintTop_toTopOf="parent">
 
         <ImageView
@@ -31,13 +32,25 @@
             android:focusable="true"/>
 
         <TextView
-            android:id="@+id/tvMascotSpeech"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="12dp"
-            android:textColor="@color/text_secondary"
-            android:textSize="14sp"
+            android:layout_marginStart="8dp"
+            android:text="@string/app_name"
+            android:textSize="20sp"
             android:fontFamily="sans-serif-medium"
+            android:textColor="@color/text_primary"/>
+
+        <TextView
+            android:id="@+id/tvMascotSpeech"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:maxLines="2"
+            android:ellipsize="end"
+            android:gravity="end|center_vertical"
+            android:textColor="@color/text_secondary"
+            android:textSize="13sp"
             android:alpha="0"/>
     </LinearLayout>
 
@@ -47,9 +60,9 @@
         android:layout_height="0dp"
         android:layout_marginHorizontal="48dp"
         android:layout_marginTop="8dp"
-        android:layout_marginBottom="16dp"
-        app:cardCornerRadius="8dp"
-        app:cardElevation="4dp"
+        android:layout_marginBottom="12dp"
+        app:cardCornerRadius="20dp"
+        app:cardElevation="1dp"
         app:cardBackgroundColor="@color/card_surface"
         app:layout_constraintBottom_toTopOf="@+id/toolsLayout"
         app:layout_constraintEnd_toEndOf="parent"
@@ -65,8 +78,53 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:scaleType="centerCrop"
-                android:background="#F0F0F0"
+                android:background="@color/preview_surface"
                 android:contentDescription="@string/accessibility_preview" />
+
+            <TextView
+                android:id="@+id/tvPreviewUnavailable"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:gravity="center"
+                android:paddingHorizontal="8dp"
+                android:drawableTop="@drawable/ic_sleepy_cat"
+                android:drawablePadding="8dp"
+                android:textSize="13sp"
+                android:text="@string/preview_decode_failed"
+                android:textColor="@color/text_secondary"
+                android:visibility="gone" />
+
+            <FrameLayout
+                android:id="@+id/quickPreviewLayer"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:visibility="gone">
+
+                <ImageView
+                    android:id="@+id/ivQuickPreview"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:scaleType="centerCrop"
+                    android:importantForAccessibility="no" />
+
+                <TextView
+                    android:id="@+id/tvQuickPreviewStatus"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="bottom|center_horizontal"
+                    android:gravity="center"
+                    android:layout_marginHorizontal="6dp"
+                    android:layout_marginBottom="12dp"
+                    android:background="@drawable/bg_quick_preview_label"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:paddingTop="4dp"
+                    android:paddingBottom="4dp"
+                    android:text="@string/status_quick_preview"
+                    android:textColor="@color/on_overlay"
+                    android:textSize="12sp" />
+            </FrameLayout>
 
             <TextView
                 android:id="@+id/tvViewIndicator"
@@ -75,6 +133,7 @@
                 android:layout_gravity="top|center_horizontal"
                 android:layout_marginTop="16dp"
                 android:background="@drawable/bg_glass_tag"
+                android:drawablePadding="4dp"
                 android:paddingHorizontal="16dp"
                 android:paddingVertical="6dp"
                 android:text="@string/indicator_home"
@@ -90,7 +149,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="center"
-                android:indeterminateTint="@color/brand_pink"
+                android:indeterminateTint="@color/rose_control"
                 android:visibility="gone"/>
         </FrameLayout>
     </androidx.cardview.widget.CardView>
@@ -101,7 +160,7 @@
         android:layout_height="wrap_content"
         android:gravity="center"
         android:orientation="horizontal"
-        android:paddingBottom="16dp"
+        android:paddingBottom="8dp"
         app:layout_constraintBottom_toTopOf="@id/controlsCard"
         app:layout_constraintTop_toBottomOf="@id/previewCard">
 
@@ -109,7 +168,7 @@
             android:id="@+id/btnUndo"
             android:layout_width="48dp"
             android:layout_height="48dp"
-            android:src="@android:drawable/ic_menu_revert"
+            android:src="@drawable/ic_undo_line"
             android:background="@drawable/bg_circle_button"
             android:contentDescription="@string/btn_undo"
             android:layout_marginEnd="16dp"
@@ -120,9 +179,10 @@
             android:layout_width="wrap_content"
             android:layout_height="48dp"
             android:text="@string/btn_home"
+            android:textAllCaps="false"
             android:contentDescription="@string/accessibility_home_btn"
             android:textSize="12sp"
-            app:cornerRadius="8dp"
+            app:cornerRadius="18dp"
             android:layout_marginEnd="8dp"
             style="@style/Widget.MaterialComponents.Button.UnelevatedButton"/>
 
@@ -131,9 +191,10 @@
             android:layout_width="wrap_content"
             android:layout_height="48dp"
             android:text="@string/btn_lock"
+            android:textAllCaps="false"
             android:contentDescription="@string/accessibility_lock_btn"
             android:textSize="12sp"
-            app:cornerRadius="8dp"
+            app:cornerRadius="18dp"
             android:layout_marginEnd="16dp"
             style="@style/Widget.MaterialComponents.Button.UnelevatedButton"/>
 
@@ -141,7 +202,7 @@
             android:id="@+id/btnSave"
             android:layout_width="48dp"
             android:layout_height="48dp"
-            android:src="@android:drawable/ic_menu_save"
+            android:src="@drawable/ic_save_line"
             android:background="@drawable/bg_circle_button"
             android:contentDescription="@string/btn_save"
             app:tint="@color/text_secondary"/>
@@ -153,11 +214,11 @@
         android:layout_height="0dp"
         android:layout_marginHorizontal="16dp"
         android:layout_marginBottom="12dp"
-        app:cardCornerRadius="8dp"
-        app:cardElevation="4dp"
+        app:cardCornerRadius="20dp"
+        app:cardElevation="1dp"
         app:cardBackgroundColor="@color/card_surface"
         app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintHeight_max="420dp"
+        app:layout_constraintHeight_max="392dp"
         app:layout_constraintTop_toBottomOf="@id/toolsLayout">
 
         <androidx.core.widget.NestedScrollView
@@ -170,24 +231,26 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:padding="20dp">
+                android:paddingHorizontal="16dp"
+                android:paddingVertical="8dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical"
-                android:layout_marginBottom="16dp">
+                android:layout_marginBottom="4dp">
                 <TextView
                     android:id="@+id/tvScheduleInfo"
-                    android:layout_width="wrap_content"
-                    android:layout_height="48dp"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
                     android:text="@string/schedule_default_label"
                     android:gravity="center_vertical"
                     android:textColor="@color/text_secondary"
                     android:textSize="13sp"
                     android:background="?attr/selectableItemBackground"
                     android:paddingHorizontal="8dp"/>
-                <Space android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"/>
                 <com.google.android.material.switchmaterial.SwitchMaterial
                     android:id="@+id/switchDaily"
                     android:layout_width="wrap_content"
@@ -203,7 +266,7 @@
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
                 android:gravity="center_vertical"
-                android:layout_marginBottom="12dp">
+                android:layout_marginBottom="4dp">
 
                 <TextView
                     android:layout_width="wrap_content"
@@ -218,8 +281,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     app:singleSelection="true"
-                    app:selectionRequired="true"
-                    app:checkedButton="@id/btnModeSafe">
+                    app:selectionRequired="true">
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnModeSafe"
@@ -227,8 +289,8 @@
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:text="@string/mode_pure"
-                        android:textSize="11sp"
-                        style="@style/Widget.MaterialComponents.Button.OutlinedButton"/>
+                        android:textSize="13sp"
+                        style="@style/Widget.App.ModeChoice"/>
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnModeMix"
@@ -236,8 +298,8 @@
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:text="@string/mode_mix"
-                        android:textSize="11sp"
-                        style="@style/Widget.MaterialComponents.Button.OutlinedButton"/>
+                        android:textSize="13sp"
+                        style="@style/Widget.App.ModeChoice"/>
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnModeR18"
@@ -245,9 +307,8 @@
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:text="@string/mode_nsfw"
-                        android:textColor="#B3261E"
-                        android:textSize="11sp"
-                        style="@style/Widget.MaterialComponents.Button.OutlinedButton"/>
+                        android:textSize="13sp"
+                        style="@style/Widget.App.ModeChoice"/>
                 </com.google.android.material.button.MaterialButtonToggleGroup>
             </LinearLayout>
 
@@ -255,26 +316,29 @@
                 android:id="@+id/seekBarStyle"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:minHeight="48dp"
                 android:contentDescription="@string/accessibility_style"
                 android:max="100"
                 android:progress="0"
-                android:progressTint="@color/brand_pink"
-                android:thumbTint="@color/brand_pink"
-                android:layout_marginBottom="8dp"/>
+                android:progressTint="@color/rose_control"
+                android:thumbTint="@color/rose_control"
+                android:layout_marginBottom="0dp"/>
                 
             <TextView
                 android:id="@+id/tvStyleDesc"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center"
-                android:text="@string/style_default_face"
+                tools:text="Any build · 50/100"
                 android:textSize="12sp"
-                android:textColor="@color/text_hint"
-                android:layout_marginBottom="12dp"/>
+                android:textColor="@color/text_secondary"
+                android:layout_marginBottom="8dp"/>
 
             <HorizontalScrollView
+                android:id="@+id/tagStrip"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:visibility="gone"
                 android:scrollbars="none"
                 android:layout_marginBottom="12dp">
                 <com.google.android.material.chip.ChipGroup
@@ -302,27 +366,41 @@
 
             <TextView
                 android:id="@+id/tvStatusHint"
-                android:layout_width="match_parent"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="8dp"
-                android:background="@drawable/bg_input_field"
-                android:paddingHorizontal="12dp"
-                android:paddingVertical="8dp"
+                android:layout_gravity="center_horizontal"
+                android:gravity="center"
+                android:minHeight="48dp"
+                android:background="?attr/selectableItemBackground"
+                android:drawablePadding="4dp"
+                android:paddingHorizontal="8dp"
                 android:textColor="@color/text_secondary"
                 android:accessibilityLiveRegion="polite"
                 android:textSize="12sp"
                 android:visibility="gone"/>
 
-            <Button
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnUpdate"
                 android:layout_width="match_parent"
-                android:layout_height="56dp"
+                android:layout_height="52dp"
                 android:text="@string/btn_refresh"
-                android:textColor="@color/button_on_text"
+                android:textAllCaps="false"
+                android:textColor="@color/cta_text"
                 android:textStyle="bold"
-                android:backgroundTint="@color/brand_pink"
-                app:cornerRadius="8dp"
+                app:backgroundTint="@color/cta_background"
+                app:cornerRadius="18dp"
                 style="@style/Widget.MaterialComponents.Button.UnelevatedButton"/>
+
+            <TextView
+                android:id="@+id/tvPortraitArtCredit"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:gravity="center"
+                android:text="@string/portrait_art_credit"
+                android:textColor="@color/text_secondary"
+                android:textColorLink="@color/text_secondary"
+                android:textSize="12sp"/>
 
             </LinearLayout>
         </androidx.core.widget.NestedScrollView>

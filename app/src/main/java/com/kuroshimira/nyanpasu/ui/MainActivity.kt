@@ -3,7 +3,6 @@
 import com.kuroshimira.nyanpasu.R
 import com.kuroshimira.nyanpasu.network.NetworkStatus
 import com.kuroshimira.nyanpasu.schedule.AutoWallpaperScheduler
-import com.kuroshimira.nyanpasu.wallpaper.WallpaperApplier
 import com.kuroshimira.nyanpasu.wallpaper.WallpaperFiles
 import com.kuroshimira.nyanpasu.wallpaper.WallpaperHistory
 import com.kuroshimira.nyanpasu.wallpaper.WallpaperPrefs
@@ -14,12 +13,11 @@ import android.app.WallpaperManager
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.inputmethod.EditorInfo
-import android.widget.SeekBar
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.lifecycle.lifecycleScope
 import androidx.work.Data
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.kuroshimira.nyanpasu.databinding.ActivityMainBinding
@@ -32,23 +30,26 @@ class MainActivity : AppCompatActivity() {
     private lateinit var wallpaperUi: WallpaperUiController
     private val tagsMap = linkedMapOf<String, Boolean>()
 
-    private val previewState = PreviewController.State(homeState = 1, lockState = 0, isPreviewingHome = true)
+    private val previewState = WallpaperPreviewState(homeState = 1, lockState = 0)
     private var r18Mode = 0
 
     private lateinit var mascot: MascotController
     private lateinit var tagChips: TagChipController
     private lateinit var preview: PreviewController
     private lateinit var statusHint: StatusHintController
-    private var systemSyncJob: Job? = null
+    private lateinit var styleSlider: StyleSliderBinding
+    private val foregroundSync = ForegroundWallpaperSync()
 
     private val refreshWork get() = workBindings.refreshWork
     private val prefetchCoordinator get() = workBindings.prefetchCoordinator
     private val workObserver get() = workBindings.workObserver
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        delegate.localNightMode = AppCompatDelegate.MODE_NIGHT_NO
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        binding.tvPortraitArtCredit.movementMethod = android.text.method.LinkMovementMethod.getInstance()
         statusHint = StatusHintController(this, binding)
 
         WallpaperHistory.ensureLoaded(this)
@@ -64,6 +65,7 @@ class MainActivity : AppCompatActivity() {
                         override fun onColdStartRefillPrefetch() =
                             prefetchCoordinator.refillEmptySlots(force = true)
                         override fun onPrefsChangedInvalidatePrefetch() {
+                            preview.dismissManualPreview()
                             prefetchCoordinator.invalidatePrefetchSlots()
                             prefetchCoordinator.refillEmptySlots(force = true)
                         }
@@ -94,7 +96,6 @@ class MainActivity : AppCompatActivity() {
                 binding = binding,
                 scope = lifecycleScope,
                 state = previewState,
-                prefetchCoordinator = { workBindings.prefetchCoordinator },
             )
         wallpaperUi =
             WallpaperUiController(
@@ -118,6 +119,7 @@ class MainActivity : AppCompatActivity() {
 
         preview.setupAspectRatio()
         preview.bindPreviewSwitch {
+            if (refreshWork.manualRefreshInProgress) return@bindPreviewSwitch
             if (preview.toggleDualPreviewIfPossible()) {
                 binding.ivPreview.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
             } else {
@@ -130,7 +132,6 @@ class MainActivity : AppCompatActivity() {
         previewState.lockState = prefs.getInt(WallpaperPrefs.KEY_LOCK_STATE, 0)
         binding.seekBarStyle.progress = prefs.getInt(WallpaperPrefs.KEY_STYLE, WallpaperPrefs.DEFAULT_STYLE)
         binding.switchDaily.isChecked = prefs.getBoolean(WallpaperPrefs.KEY_DAILY_ENABLED, false)
-        wallpaperUi.updateKaomoji(binding.seekBarStyle.progress)
 
         r18Mode = prefs.getInt(WallpaperPrefs.KEY_R18_MODE, 0)
         when (r18Mode) {
@@ -138,6 +139,7 @@ class MainActivity : AppCompatActivity() {
             1 -> binding.toggleGroupMode.check(R.id.btnModeR18)
             2 -> binding.toggleGroupMode.check(R.id.btnModeMix)
         }
+        wallpaperUi.showArtworkPreferences(binding.seekBarStyle.progress)
 
         scheduleUi.updateInfoText(WallpaperPrefs.readScheduleIndex(prefs))
         wallpaperUi.updateToggleButtons()
@@ -181,19 +183,8 @@ class MainActivity : AppCompatActivity() {
         }
         binding.tvScheduleInfo.setOnClickListener { scheduleUi.showScheduleDialog() }
 
-        binding.seekBarStyle.setOnSeekBarChangeListener(
-            object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                    wallpaperUi.updateKaomoji(progress)
-                }
-                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
-                override fun onStopTrackingTouch(seekBar: SeekBar?) {
-                    prefs.edit()
-                        .putInt(WallpaperPrefs.KEY_STYLE, seekBar?.progress ?: WallpaperPrefs.DEFAULT_STYLE)
-                        .apply()
-                    scheduleUi.refreshAfterPrefsChanged()
-                }
-            },
+        styleSlider = StyleSliderBinding(
+            binding.seekBarStyle, prefs, wallpaperUi::showArtworkPreferences, scheduleUi::refreshAfterPrefsChanged,
         )
 
         binding.etTagInput.setOnEditorActionListener { _, actionId, event ->
@@ -212,6 +203,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         binding.switchDaily.setOnCheckedChangeListener { _, isChecked ->
+            scheduleUi.updateInfoText(WallpaperPrefs.readScheduleIndex(prefs))
             if (isChecked) {
                 if (previewState.homeState == 0 && previewState.lockState == 0) {
                     binding.switchDaily.isChecked = false
@@ -245,26 +237,27 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             prefs.edit().putInt(WallpaperPrefs.KEY_R18_MODE, r18Mode).apply()
+            wallpaperUi.showArtworkPreferences(binding.seekBarStyle.progress)
             scheduleUi.refreshAfterPrefsChanged()
         }
 
         binding.btnUpdate.setOnClickListener {
             wallpaperUi.bounceAnimate(it)
             if (previewState.homeState == 0 && previewState.lockState == 0) {
-                Toast.makeText(this, getString(R.string.toast_auto_need_target), Toast.LENGTH_LONG).show()
+                statusHint.showManualFailure(RefreshHint(getString(R.string.hint_need_target), getString(R.string.refresh_need_target)))
                 return@setOnClickListener
             }
-            val hasPrepared =
-                !WallpaperTargetMode.isDualMode(previewState.homeState, previewState.lockState) &&
-                    WallpaperFiles.firstReadyPrefetch(
-                        this,
-                        WallpaperPrefs.prefetchSnapshotFingerprint(prefs),
-                    ) != null
-            if (!NetworkStatus.isConnected(this) && !hasPrepared) {
-                Toast.makeText(this, getString(R.string.error_network), Toast.LENGTH_LONG).show()
-                return@setOnClickListener
+            if (!NetworkStatus.isConnected(this)) {
+                val prefs = WallpaperPrefs.prefs(this)
+                val reserveAllowed = com.kuroshimira.nyanpasu.search.InteractiveSourceSearch.permitsPortraitReserve(
+                    prefs.getInt(WallpaperPrefs.KEY_R18_MODE, 0), WallpaperPrefs.readTags(prefs).first,
+                )
+                if (!reserveAllowed && !com.kuroshimira.nyanpasu.work.BackgroundPrefetchScheduler.hasPreparedForTargets(this)) {
+                    statusHint.showManualFailure(RefreshHint(getString(R.string.hint_offline), getString(R.string.refresh_offline)))
+                    return@setOnClickListener
+                }
             }
-            statusHint.clear()
+            foregroundSync.allowRetry()
             refreshWork.startManualRefresh()
         }
 
@@ -387,37 +380,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun syncStoredWallpapersToSystem() {
-        if (!WallpaperPrefs.needsSystemSync(this)) return
-        if (systemSyncJob?.isActive == true) return
         val targetHomeState = previewState.homeState
         val targetLockState = previewState.lockState
-        systemSyncJob =
-            lifecycleScope.launch {
-                WallpaperWriteGuard.withWriteLock {
-                    if (WallpaperPrefs.readHomeLockState(WallpaperPrefs.prefs(this@MainActivity)) !=
-                        (targetHomeState to targetLockState)
-                    ) {
-                        return@withWriteLock
-                    }
-                    val result =
-                        WallpaperApplier.applyFromStoredFiles(
-                            context = this@MainActivity,
-                            homeState = targetHomeState,
-                            lockState = targetLockState,
-                        )
-                    WallpaperPrefs.markSystemSyncedIfComplete(
-                        this@MainActivity,
-                        targetHomeState,
-                        targetLockState,
-                        result,
-                    )
-                }
-                systemSyncJob = null
-                reconcileDualWallpaperUi()
-            }
+        lifecycleScope.launch {
+            foregroundSync.syncIfNeeded(this@MainActivity, targetHomeState, targetLockState)
+        }
     }
 
     private fun handleTargetModeChanged() {
+        foregroundSync.allowRetry()
         WallpaperModeTransition.onTargetChanged(
             this,
             previewState.homeState,
@@ -464,6 +435,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        foregroundSync.onResume()
         if (this::binding.isInitialized && this::workBindings.isInitialized) {
             AppPermissions.completePendingAutoUpdateSetupOnResume(this)
             lifecycleScope.launch {
@@ -499,7 +471,15 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onPause() {
+        foregroundSync.onPause()
+        if (this::preview.isInitialized) preview.dismissManualPreview()
+        if (this::styleSlider.isInitialized) styleSlider.flush()
+        super.onPause()
+    }
+
     override fun onDestroy() {
+        refreshWork.stopStatusRecovery()
         if (this::preview.isInitialized) preview.clearPreviewBitmap()
         if (this::mascot.isInitialized) mascot.destroy()
         super.onDestroy()

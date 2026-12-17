@@ -4,6 +4,7 @@ import android.util.Log
 import com.kuroshimira.nyanpasu.network.AppHttpClient
 import com.kuroshimira.nyanpasu.network.NetworkEnvironment
 import com.kuroshimira.nyanpasu.network.NetworkRoute
+import com.kuroshimira.nyanpasu.network.WallpaperRenditions
 import com.kuroshimira.nyanpasu.wallpaper.WallpaperPrefs
 import java.net.URLEncoder
 import kotlin.random.Random
@@ -39,6 +40,8 @@ internal object LoliconSearchClient {
         intentSourceTags: Array<String>,
         route: NetworkRoute = NetworkRoute.NORMAL,
         attachSoftTag: Boolean = false,
+        acceptCandidate: (String) -> Boolean = { it.isNotEmpty() },
+        singleListing: Boolean = false,
     ): String {
         val intentBlobLower = SearchScoring.intentBlob(intentSourceTags, primaryTags)
         val dropR18Items = SearchR18Policy.skipLoliconItemsMarkedR18(r18Mode)
@@ -49,7 +52,7 @@ internal object LoliconSearchClient {
             return ""
         }
 
-        suspend fun tryOnce(aspect: Boolean, excludeAi: Boolean): String =
+        suspend fun tryOnce(aspect: Boolean): String =
             fetchPath(
                 buildPath(
                     primaryTags,
@@ -59,28 +62,24 @@ internal object LoliconSearchClient {
                     useSlider,
                     sliderRelaxed,
                     withAspectRatio = aspect,
-                    withExcludeAi = excludeAi,
                     attachSoftTag = attachSoftTag,
                 ),
                 intentBlobLower,
                 dropR18Items,
                 route,
+                acceptCandidate,
             )
 
-        return if (primaryTags.isNotEmpty()) {
-            var url = tryOnce(aspect = false, excludeAi = true)
-            if (url.isEmpty()) url = tryOnce(aspect = false, excludeAi = false)
-            if (url.isEmpty()) url = tryOnce(aspect = true, excludeAi = true)
-            url
-        } else {
-            var url = tryOnce(aspect = true, excludeAi = true)
-            if (url.isEmpty()) url = tryOnce(aspect = false, excludeAi = true)
-            if (url.isEmpty()) url = tryOnce(aspect = false, excludeAi = false)
-            url
-        }
+        val portraitFirst = primaryTags.isEmpty()
+        val first = tryOnce(aspect = portraitFirst)
+        return if (singleListing || first.isNotEmpty()) first else tryOnce(aspect = !portraitFirst)
     }
 
-    suspend fun fetchBare(r18Mode: Int, route: NetworkRoute = NetworkRoute.NORMAL): String {
+    suspend fun fetchBare(
+        r18Mode: Int,
+        route: NetworkRoute = NetworkRoute.NORMAL,
+        acceptCandidate: (String) -> Boolean = { it.isNotEmpty() },
+    ): String {
         val path =
             buildPath(
                 primaryTags = emptyList(),
@@ -90,9 +89,8 @@ internal object LoliconSearchClient {
                 useSlider = false,
                 sliderRelaxed = false,
                 withAspectRatio = false,
-                withExcludeAi = true,
             )
-        return fetchPath(path, "", SearchR18Policy.skipLoliconItemsMarkedR18(r18Mode), route)
+        return fetchPath(path, "", SearchR18Policy.skipLoliconItemsMarkedR18(r18Mode), route, acceptCandidate)
     }
 
     private fun buildPath(
@@ -103,7 +101,6 @@ internal object LoliconSearchClient {
         useSlider: Boolean,
         sliderRelaxed: Boolean,
         withAspectRatio: Boolean,
-        withExcludeAi: Boolean,
         attachSoftTag: Boolean = false,
     ): String {
         val params = StringBuilder("?r18=$r18Mode&size=regular&size=original")
@@ -116,7 +113,7 @@ internal object LoliconSearchClient {
         if (attachSoftTag && softTags.isNotEmpty()) {
             params.append("&tag=${encode(softTags.first())}")
         }
-        if (withExcludeAi) params.append("&excludeAI=true")
+        params.append("&excludeAI=true")
         if (withAspectRatio) params.append("&aspectRatio=lt1")
         params.append("&num=$NUM")
         return params.toString()
@@ -151,9 +148,10 @@ internal object LoliconSearchClient {
         intentBlobLower: String,
         dropMarkedR18: Boolean,
         route: NetworkRoute,
+        acceptCandidate: (String) -> Boolean,
     ): String =
         fetchAcrossMirrors(NetworkEnvironment.loliconMirrorOrder(route)) { base ->
-            fetchJson(base + queryPath, intentBlobLower, dropMarkedR18, route).also { result ->
+            fetchJson(base + queryPath, intentBlobLower, dropMarkedR18, route, acceptCandidate).also { result ->
                 if (result is MirrorResult.Hit) {
                     Log.d(TAG, "lolicon mirror: $base route=${NetworkEnvironment.logLabel(route)}")
                 }
@@ -179,11 +177,12 @@ internal object LoliconSearchClient {
         intentBlobLower: String,
         dropMarkedR18: Boolean,
         route: NetworkRoute,
+        acceptCandidate: (String) -> Boolean,
     ): MirrorResult {
         return try {
             val response = AppHttpClient.getString(urlString) ?: return MirrorResult.Failure
             val dataArray = JSONObject(response).optJSONArray("data") ?: return MirrorResult.Failure
-            pickRegularUrl(dataArray, intentBlobLower, dropMarkedR18, route)
+            pickRegularUrl(dataArray, intentBlobLower, dropMarkedR18, route, acceptCandidate)
                 .takeIf { it.isNotEmpty() }
                 ?.let { MirrorResult.Hit(it) }
                 ?: MirrorResult.NoMatch
@@ -200,13 +199,16 @@ internal object LoliconSearchClient {
         intentBlobLower: String,
         dropMarkedR18: Boolean,
         route: NetworkRoute,
+        acceptCandidate: (String) -> Boolean,
     ): String {
         if (dataArray.length() == 0) return ""
         val entries = ArrayList<ScoredEntry>(dataArray.length())
         val relevance = SearchNicheRegistry.specs.any { it.matchesIntentBlob(intentBlobLower) }
         for (i in 0 until dataArray.length()) {
             val o = dataArray.optJSONObject(i) ?: continue
-            if (dropMarkedR18 && o.optBoolean("r18", false)) continue
+            if (o.opt("r18") !is Boolean) continue
+            val markedR18 = o.getBoolean("r18")
+            if ((dropMarkedR18 && markedR18) || !TasteFilter.allows(o, requireTags = markedR18)) continue
             val urls = o.optJSONObject("urls") ?: continue
             val reg = urls.optString("regular", "")
             val original = urls.optString("original", "")
@@ -239,6 +241,9 @@ internal object LoliconSearchClient {
                         ),
                     route = route,
                 ) ?: continue
+            val pid = o.optLong("pid", 0L)
+            val identityUrl = if (pid > 0L) "https://pixiv.cat/$pid.jpg" else asset.url
+            if (!acceptCandidate(identityUrl)) continue
             val quality = SearchImageQuality.score(asset) ?: continue
             entries.add(
                 ScoredEntry(
@@ -267,6 +272,10 @@ internal object LoliconSearchClient {
 
     private suspend fun chosenUrl(chosen: ScoredEntry, route: NetworkRoute): String {
         val pid = chosen.json.optLong("pid", 0L)
+        chosen.json.optJSONObject("urls")?.let { urls ->
+            if (chosen.assetUrl == urls.optString("regular"))
+                WallpaperRenditions.rememberPixivOriginal(chosen.assetUrl, urls.optString("original"))
+        }
         val preferMirror = NetworkEnvironment.preferPixivMirrorFirst(route)
         return PixivIllustResolver.bestImageUrl(pid, chosen.assetUrl, preferMirrorFirst = preferMirror)
     }

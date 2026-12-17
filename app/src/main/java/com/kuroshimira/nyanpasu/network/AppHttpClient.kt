@@ -5,6 +5,7 @@ import java.io.IOException
 import java.net.ProtocolException
 import java.net.URI
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
@@ -89,7 +90,9 @@ object AppHttpClient {
 
     suspend fun getString(url: String, headers: Map<String, String> = emptyMap()): String? {
         return try {
-            executeString(apiClient.newCall(buildGet(url, headers)))
+            val budget = coroutineContext[ApiCallBudget]
+            if (budget == null) executeString(apiClient.newCall(buildGet(url, headers)))
+            else budget.request(requestHost(url)) { executeString(apiClient.newCall(buildGet(url, headers))) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -132,7 +135,7 @@ object AppHttpClient {
             val startedAt = System.nanoTime()
             continuation.invokeOnCancellation { cause ->
                 if (cause is TimeoutCancellationException) {
-                    EndpointHealthTracker.record(
+                    EndpointHealthTracker.recordListing(
                         call.request().url.toString(),
                         success = false,
                         elapsedMs = elapsedMillis(startedAt),
@@ -150,7 +153,7 @@ object AppHttpClient {
                             )
                         }
                         if (!call.isCanceled()) {
-                            EndpointHealthTracker.record(
+                            EndpointHealthTracker.recordListing(
                                 call.request().url.toString(),
                                 success = false,
                                 elapsedMs = elapsedMillis(startedAt),
@@ -178,7 +181,7 @@ object AppHttpClient {
                                 )
                                 null
                             }
-                        EndpointHealthTracker.record(
+                        EndpointHealthTracker.recordListing(
                             call.request().url.toString(),
                             success = successful && value != null,
                             elapsedMs = elapsedMillis(startedAt),
@@ -230,6 +233,7 @@ object AppHttpClient {
         proceed: (Request) -> Response,
     ): Response {
         var request = initialRequest
+        val wallhavenPreview = WallpaperRenditions.isWallhavenThumbnail(initialRequest.url.toString())
         repeat(MAX_IMAGE_REDIRECTS + 1) { redirectCount ->
             requireAllowedImageUrl(request)
             val response = proceed(request)
@@ -245,7 +249,10 @@ object AppHttpClient {
                 throw ProtocolException("Too many wallpaper redirects")
             }
             val target = response.request.url.resolve(location) ?: return response
-            if (!WallpaperUrlPolicy.isAllowed(target.toString())) {
+            // Never accept a preview-only CDN redirect as a successful wallpaper download.
+            val allowed = if (wallhavenPreview) WallpaperUrlPolicy.isImageRequestAllowed(target.toString())
+                else WallpaperUrlPolicy.isAllowed(target.toString())
+            if (!allowed) {
                 response.close()
                 throw IOException("Blocked wallpaper redirect host=${target.host}")
             }
@@ -261,7 +268,7 @@ object AppHttpClient {
     }
 
     private fun requireAllowedImageUrl(request: Request) {
-        if (!WallpaperUrlPolicy.isAllowed(request.url.toString())) {
+        if (!WallpaperUrlPolicy.isImageRequestAllowed(request.url.toString())) {
             throw IOException("Blocked wallpaper request host=${request.url.host}")
         }
     }

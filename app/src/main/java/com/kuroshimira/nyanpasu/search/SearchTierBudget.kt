@@ -1,23 +1,29 @@
 package com.kuroshimira.nyanpasu.search
 
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeout
 
 /** 分层搜索子超时：避免单层 HTTP 风暴占满交互请求的总预算。 */
 internal class SearchTierBudget(totalMs: Long) {
 
-    private val deadlineMs = System.currentTimeMillis() + totalMs
+    private val deadlineMs = (System.nanoTime() / 1_000_000L) + totalMs
+    private var timedOut = false
 
-    fun hasTime(): Boolean = System.currentTimeMillis() < deadlineMs
+    fun hasTime(): Boolean = (System.nanoTime() / 1_000_000L) < deadlineMs
+    fun didTimeOut(): Boolean = timedOut || !hasTime()
 
     suspend fun <T> run(tierCapMs: Long, block: suspend () -> T?): T? {
         if (!hasTime()) return null
-        val remaining = deadlineMs - System.currentTimeMillis()
+        val remaining = deadlineMs - (System.nanoTime() / 1_000_000L)
         if (remaining <= 0L) return null
         val cap = minOf(tierCapMs, remaining).coerceAtLeast(1L)
         return try {
             withTimeout(cap) { block() }
         } catch (_: TimeoutCancellationException) {
+            currentCoroutineContext().ensureActive()
+            timedOut = true
             null
         }
     }

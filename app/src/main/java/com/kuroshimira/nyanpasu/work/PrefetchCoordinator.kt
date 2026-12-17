@@ -6,7 +6,6 @@ import com.kuroshimira.nyanpasu.wallpaper.WallpaperFiles
 import com.kuroshimira.nyanpasu.wallpaper.WallpaperPrefs
 
 import android.content.Context
-import android.content.SharedPreferences
 import android.util.Log
 import androidx.work.WorkManager
 import kotlinx.coroutines.CoroutineScope
@@ -26,24 +25,22 @@ class PrefetchCoordinator(
         fun enqueuePrefetch(slot: String)
         fun enqueueUrgentDownload()
         fun enqueueLockComplement()
-        fun reloadPreview()
+        fun reloadPreview(homeAccepted: Boolean)
         fun onWallpaperApplyFailed(message: String)
     }
 
     private var lastRefillAtMs = 0L
 
     fun migrateIfNeeded() {
-        WallpaperFiles.migrateLegacyBuffer(context)
-        purgeStalePrefetchSlots()
+        scope.launch { BackgroundPrefetchScheduler.emptySlots(context) }
     }
 
     /** Tag/口味变更后作废旧预取图，避免 Instant Load 仍用旧偏好。 */
     fun invalidatePrefetchSlots() {
-        WallpaperFiles.clearPrefetchBuffers(context)
-        WallpaperPrefs.clearBufferSourceUrls(WallpaperPrefs.prefs(context))
         listOf("a", "b").forEach { slot ->
             WorkManager.getInstance(context).cancelUniqueWork(WallpaperWorkNames.prefetchWorkName(slot))
         }
+        migrateIfNeeded()
     }
 
     fun hasAppliedWallpaper(): Boolean {
@@ -62,8 +59,12 @@ class PrefetchCoordinator(
 
     /** 预取完成 / 冷启动：尝试 buffer 或 lock-only 预取，必要时 urgent 下载。 */
     private suspend fun applyPrefetchIfNeeded(fallbackToUrgent: Boolean) {
+        val prefs = WallpaperPrefs.prefs(context)
+        val generation = WallpaperPrefs.readManualRefreshGeneration(prefs)
+        fun noManualRefresh() = WallpaperPrefs.readActiveManualWorkId(prefs) == null &&
+            generation == WallpaperPrefs.readManualRefreshGeneration(prefs)
+        if (!noManualRefresh()) return
         if (!WallpaperFiles.isDualWallpaperComplete(context)) {
-            val prefs = WallpaperPrefs.prefs(context)
             val (homeState, lockState) = WallpaperPrefs.readHomeLockState(prefs)
             if (WallpaperTargetMode.isDualMode(homeState, lockState) &&
                 WallpaperFiles.hasHomeWallpaper(context)
@@ -71,13 +72,11 @@ class PrefetchCoordinator(
                 callbacks.enqueueLockComplement()
                 return
             }
-            callbacks.enqueueUrgentDownload()
-            return
         }
         if (hasAppliedWallpaper()) return
         val outcome =
             try {
-                PreparedWallpaperApplier.tryApply(context)
+                PreparedWallpaperApplier.tryApply(context, canConsume = ::noManualRefresh)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -85,16 +84,25 @@ class PrefetchCoordinator(
                 callbacks.onWallpaperApplyFailed(context.getString(R.string.error_wallpaper_sync_failed))
                 return
             }
+        if (!noManualRefresh()) return
         if (outcome != null) {
-            if (outcome.ok) {
-                callbacks.reloadPreview()
+            if (outcome.superseded) return
+            if (outcome.hasAcceptedTarget) {
+                callbacks.reloadPreview(outcome.applyResult.homeOk)
                 refillEmptySlots(force = true)
-            } else {
-                callbacks.onWallpaperApplyFailed(context.getString(R.string.error_apply_generic))
+            }
+            if (!outcome.ok) {
+                val message = when {
+                    outcome.failureKind == WallpaperFailureKind.PREVIEW -> R.string.error_preview_save
+                    outcome.applyResult.homeOk -> R.string.error_apply_lock_failed
+                    outcome.applyResult.lockOk -> R.string.error_apply_home_failed
+                    else -> R.string.error_apply_generic
+                }
+                callbacks.onWallpaperApplyFailed(context.getString(message))
             }
             return
         }
-        if (fallbackToUrgent) {
+        if (fallbackToUrgent && !hasAppliedWallpaper()) {
             callbacks.enqueueUrgentDownload()
         } else {
             refillEmptySlots(force = true)
@@ -126,32 +134,7 @@ class PrefetchCoordinator(
         }
         val prefs = WallpaperPrefs.prefs(context)
         if (!WallpaperPrefs.canApplyWallpaper(prefs)) return
-        val (homeState, lockState) = WallpaperPrefs.readHomeLockState(prefs)
-        if (WallpaperTargetMode.isDualMode(homeState, lockState)) return
-        migrateIfNeeded()
-        purgeStalePrefetchSlots()
-        for (slot in listOf("a", "b")) {
-            val f = WallpaperFiles.bufferFile(context, slot)
-            if (!f.exists() || f.length() == 0L) {
-                callbacks.enqueuePrefetch(slot)
-            }
-        }
-    }
-
-    /** 清除指纹不匹配或无指纹的旧预取文件，避免 refill 误判槽位已满。 */
-    private fun purgeStalePrefetchSlots() {
-        val prefs = WallpaperPrefs.prefs(context)
-        val expected = WallpaperPrefs.prefetchSnapshotFingerprint(prefs)
-        for (slot in listOf("a", "b")) {
-            val f = WallpaperFiles.bufferFile(context, slot)
-            if (!f.exists() || f.length() == 0L) continue
-            val slotFp = WallpaperPrefs.readBufferFingerprint(prefs, slot)
-            if (slotFp == null || slotFp != expected) {
-                Log.d(TAG, "Purging stale prefetch slot=$slot fp=$slotFp expected=$expected")
-                f.delete()
-                WallpaperPrefs.clearBufferSourceUrl(prefs, slot)
-            }
-        }
+        scope.launch { BackgroundPrefetchScheduler.emptySlots(context).forEach(callbacks::enqueuePrefetch) }
     }
 
     companion object {

@@ -49,7 +49,7 @@ object NetworkEnvironment {
 
     /** 不按 VPN 国家猜路由；冷启动从官方源开始，随后由实测健康度重排。 */
     fun loliconMirrorOrder(route: NetworkRoute): List<String> =
-        EndpointHealthTracker.rank(
+        EndpointHealthTracker.rankListings(
             when (route) {
                 NetworkRoute.RESTRICTED,
                 NetworkRoute.VPN,

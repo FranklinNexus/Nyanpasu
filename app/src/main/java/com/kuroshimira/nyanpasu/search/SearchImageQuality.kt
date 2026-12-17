@@ -1,7 +1,5 @@
 package com.kuroshimira.nyanpasu.search
 
-import kotlin.math.abs
-
 /** Provider 内统一使用的资源质量规则；避免各 API 随机挑到 sample、动图或极低清图。 */
 internal object SearchImageQuality {
 
@@ -51,16 +49,14 @@ internal object SearchImageQuality {
         if (short < MIN_SHORT_PX || long < MIN_LONG_PX) return null
 
         val megaPixels = asset.width.toDouble() * asset.height.toDouble() / 1_000_000.0
-        val resolutionScore =
-            if (megaPixels <= IDEAL_MEGAPIXELS) {
-                (megaPixels / IDEAL_MEGAPIXELS * 40.0).toInt()
-            } else {
-                (40.0 - ((megaPixels - IDEAL_MEGAPIXELS) * 0.7).coerceAtMost(15.0)).toInt()
-            }
-        val ratio = asset.width.toDouble() / asset.height.toDouble()
-        val cropRetention = minOf(ratio / TARGET_RATIO, TARGET_RATIO / ratio).coerceIn(0.0, 1.0)
-        val cropScore = (cropRetention * 24.0).toInt()
-        val portraitBonus = if (asset.height >= asset.width) 6 else 0
+        // Search clients do not have a display context. Estimate native coverage
+        // on a 1080×2400 phone after the downloader's bounded FIT decode.
+        val (decodedWidth, decodedHeight) = scaledWithin(asset.width, asset.height, DECODE_MAX_SIDE)
+        val nativeCoverage = minOf(decodedWidth / 1080.0, decodedHeight / 2400.0, 1.0)
+        val resolutionScore = (nativeCoverage * nativeCoverage * 64).toInt()
+        val ratio = asset.width.toDouble() / asset.height
+        val cropRetention = minOf(ratio / TARGET_RATIO, TARGET_RATIO / ratio)
+        val cropScore = (cropRetention * 12).toInt()
         val hugeFilePenalty = if (asset.bytes > 25L * 1024L * 1024L) 8 else 0
         val hugePixelPenalty =
             when {
@@ -68,9 +64,7 @@ internal object SearchImageQuality {
                 megaPixels > 16.0 -> 8
                 else -> 0
             }
-        val extremeRatioPenalty = if (abs(ratio - TARGET_RATIO) > 1.2) 8 else 0
-        return resolutionScore + cropScore + portraitBonus + variantBonus -
-            hugeFilePenalty - hugePixelPenalty - extremeRatioPenalty
+        return resolutionScore + cropScore + variantBonus - hugeFilePenalty - hugePixelPenalty
     }
 
     fun scaledWithin(width: Int, height: Int, maxDimension: Int): Pair<Int, Int> {
@@ -84,7 +78,7 @@ internal object SearchImageQuality {
 
     private const val MIN_SHORT_PX = 600
     private const val MIN_LONG_PX = 1_000
-    private const val IDEAL_MEGAPIXELS = 4.0
-    private const val TARGET_RATIO = 9.0 / 19.5
+    private const val DECODE_MAX_SIDE = 4096
+    private const val TARGET_RATIO = 1080.0 / 2400.0
     private val BLOCKED_EXTENSIONS = setOf("gif", "webm", "mp4", "zip")
 }

@@ -12,6 +12,12 @@ import org.junit.Test
 class SearchTagLogicTest {
 
     @Test
+    fun chineseSingleCharacterAliasDoesNotReplaceRequiredSportsTag() {
+        assertTrue(TagExpander.expand(arrayOf("足球", "白毛")).all { it == listOf("soccer", "white_hair") })
+        assertTrue(TagExpander.expand(arrayOf("足")).flatten().any { "foot_focus" in it })
+    }
+
+    @Test
     fun franchiseExpansion_preservesModifierTags() {
         val variants = TagExpander.expand(arrayOf("原神", "白毛"))
 

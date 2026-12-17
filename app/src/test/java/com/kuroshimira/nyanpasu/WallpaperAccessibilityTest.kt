@@ -8,7 +8,7 @@ class WallpaperAccessibilityTest {
     @Test
     fun targetStates_haveDistinctDescriptions() {
         assertEquals(R.string.accessibility_wallpaper_off, wallpaperTargetStateDescriptionRes(0))
-        assertEquals(R.string.accessibility_wallpaper_group_pink, wallpaperTargetStateDescriptionRes(1))
-        assertEquals(R.string.accessibility_wallpaper_group_blue, wallpaperTargetStateDescriptionRes(2))
+        assertEquals(R.string.accessibility_wallpaper_group_heart, wallpaperTargetStateDescriptionRes(1))
+        assertEquals(R.string.accessibility_wallpaper_group_star, wallpaperTargetStateDescriptionRes(2))
     }
 }

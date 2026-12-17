@@ -13,6 +13,7 @@ object WallpaperHistory {
 
     private const val TAG = "WallpaperHistory"
     private const val PREFS_STACK = "HISTORY_STACK"
+    private const val IMPORTED_UNDO_PIXELS = "dedup_indexed_undo_v1"
     private const val MAX_ENTRIES = 5
     private val RETENTION_MS = 7L * 24 * 60 * 60 * 1000
 
@@ -51,6 +52,34 @@ object WallpaperHistory {
         val prefs = WallpaperPrefs.prefs(context)
         val (homeState, lockState) = WallpaperPrefs.readHomeLockState(prefs)
         backup(context, homeState, lockState)
+    }
+
+    /** Earlier releases may have kept the pixels in the undo stack without a seen-image record.
+     * Run under the wallpaper write mutex. Only inspect entries owned by this app, never MediaStore. */
+    internal fun importRetainedSeenPictures(context: Context) {
+        val prefs = WallpaperPrefs.prefs(context)
+        if (prefs.getBoolean(IMPORTED_UNDO_PIXELS, false)) return
+        val dir = context.filesDir
+        val files = synchronized(lock) {
+            ensureLoaded(context)
+            stack.toList().takeLast(MAX_ENTRIES).flatMap { entry ->
+                listOfNotNull(resolveHomeBackup(dir, entry.id), lockBackupFile(dir, entry.id).takeIf { it.isFile })
+            }
+        }
+        for (file in files.distinct()) {
+            // Old PNG backups may be full-screen or larger. Bound the decode for this one-time migration.
+            val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.path, options)
+            if (options.outWidth <= 0 || options.outHeight <= 0) continue
+            options.inSampleSize = 1
+            while (maxOf(options.outWidth, options.outHeight) / options.inSampleSize > 1024) options.inSampleSize *= 2
+            options.inJustDecodeBounds = false
+            val bitmap = BitmapFactory.decodeFile(file.path, options) ?: continue
+            try {
+                WallpaperPrefs.appendRecentImageFingerprint(prefs, WallpaperImageFingerprint.fromBitmap(bitmap))
+            } finally { bitmap.recycle() }
+        }
+        prefs.edit().putBoolean(IMPORTED_UNDO_PIXELS, true).apply()
     }
 
     fun backup(context: Context, homeState: Int, lockState: Int) {

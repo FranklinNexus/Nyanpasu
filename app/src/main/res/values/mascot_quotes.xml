@@ -1,172 +1,180 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string-array name="mascot_quotes">
-        <item>Nyanpasu~ 👋</item>
-        <item>Ohiyo! (｡･ω･｡)</item>
-        <item>おかえりなさい！</item>
-        <item>Yahallo~</item>
-        <item>Konbanwa~</item>
-        <item>Otsukare-sama desu!</item>
-        <item>Selamat Pagi!</item>
-        <item>Konnichiwa (´｡• ᵕ •｡`)</item>
-        <item>Tuturu~ ♪</item>
-        <item>Uguu~</item>
-        <item>Auau...</item>
-        <item>Nipah~ ☆</item>
-        <item>Gao~</item>
-        <item>Hawawa~</item>
-        <item>Hau~</item>
-        <item>Pyon pyon~</item>
-        <item>Moe moe kyun!</item>
-        <item>Tehepero~</item>
-        <item>Waku waku!</item>
-        <item>Fuee~</item>
-        <item>Pikya!</item>
-        <item>Hae~?</item>
-        <item>Nyaa~ (=^･ω･^=)</item>
-        <item>Wan!</item>
-        <item>Cheerio!</item>
+        <item>Nyanpasu! (=^･ω･^=)</item>
+        <item>Morning, sleepyhead.</item>
+        <item>Welcome back.</item>
+        <item>Oh, it’s you!</item>
+        <item>The moon is up. Evening!</item>
+        <item>Long day? Have a seat.</item>
+        <item>Morning! Big stretch.</item>
+        <item>Afternoon, sunshine.</item>
+        <item>Tu-tu-ruu ♪</item>
+        <item>Uguu.</item>
+        <item>Awooo…</item>
+        <item>Nipah ☆</item>
+        <item>Aroo!</item>
+        <item>Oh! You startled me.</item>
+        <item>Hauu…</item>
+        <item>Hop, skip, hop.</item>
+        <item>My heart did a little flip.</item>
+        <item>Hehe, you spotted me.</item>
+        <item>Ooh, I’ve been waiting for this.</item>
+        <item>Hmm?</item>
+        <item>Chirp!</item>
+        <item>Did you call?</item>
+        <item>Mrrrow. (=^･ω･^=)</item>
+        <item>Woof! Just visiting.</item>
+        <item>See you in a bit.</item>
         <item>Poi?</item>
-        <item>Nano desu!</item>
-        <item>Desu wa~</item>
-        <item>Ara ara~</item>
-        <item>Umu!</item>
-        <item>Poyon~</item>
-        <item>Nico nico ni~</item>
-        <item>Fun things are fun!</item>
-        <item>Rice is a side dish!</item>
-        <item>Kininarimasu!</item>
-        <item>Safe? Out? Safe!</item>
-        <item>Timotei~ Timotei~</item>
-        <item>I buy sausage!</item>
-        <item>Secret Society BLANKET.</item>
-        <item>Explosion!!</item>
-        <item>Eris pads her chest.</item>
-        <item>Kazuma desu.</item>
+        <item>That’s the way, meow.</item>
+        <item>Oh, I see.</item>
+        <item>Oh my, oh my.</item>
+        <item>Mm-hmm!</item>
+        <item>Poyo!</item>
+        <item>Nico Nico Nii!</item>
+        <item>Fun things are fun.</item>
+        <item>Rice is a side dish, too!</item>
+        <item>Now I’m curious!</item>
+        <item>Safe at home!</item>
+        <item>Timotei, Timotei…</item>
+        <item>Any sausage buns left?</item>
+        <item>Welcome to the Secret Blanket Society.</item>
+        <item>Explosion spell, ready!</item>
+        <item>Who gets the lucky roll today?</item>
+        <item>Kazuma here.</item>
         <item>El Psy Kongroo.</item>
-        <item>I am mad scientist!</item>
-        <item>Daga otoko da.</item>
-        <item>Just according to keikaku.</item>
-        <item>The moon is beautiful, isn\'t it?</item>
-        <item>I want to eat your pancreas.</item>
-        <item>Menma, we found you!</item>
-        <item>Dango dango dango~</item>
-        <item>Zettai Ryouiki is justice!</item>
-        <item>Flat is justice!</item>
-        <item>Megane is the best!</item>
-        <item>Twintails supremacy!</item>
-        <item>Pipiru piru piru pipiru pi~</item>
-        <item>Ask not the sparrow how the eagle soars.</item>
-        <item>Don\'t lose your way!</item>
-        <item>Let\'s all love Lain.</item>
-        <item>Present day, present time.</item>
-        <item>Zetsubou shita!</item>
-        <item>Humanity has declined.</item>
-        <item>Watashi wa pan desu.</item>
-        <item>Panzer vor!</item>
-        <item>Ginko was here.</item>
-        <item>Odd Taxi?</item>
-        <item>Keep your hands off Eizouken!</item>
-        <item>Ping Pong is life.</item>
-        <item>Dekomori desu!</item>
-        <item>Wicked Lord Shingan!</item>
-        <item>Ai yo!</item>
-        <item>Kira kira doki doki!</item>
-        <item>Bucchake arienaiss!</item>
-        <item>Omochikaeri~!</item>
-        <item>Daijoubu, mondai nai.</item>
-        <item>Gacha time!</item>
-        <item>Critical hit!</item>
-        <item>Level up!</item>
-        <item>Save point reached.</item>
-        <item>Boss music starts...</item>
-        <item>Respawning...</item>
-        <item>GG WP!</item>
-        <item>Rush B!</item>
-        <item>Praise the Sun!</item>
-        <item>You died.</item>
-        <item>Hey, you\'re finally awake.</item>
-        <item>Doktah?</item>
-        <item>Tabibito-san?</item>
-        <item>Kanchou?</item>
-        <item>Sensei?</item>
-        <item>Producer-san?</item>
-        <item>Shikikan?</item>
-        <item>No bugs today, please~</item>
-        <item>Compiling happiness...</item>
-        <item>Git push your dreams!</item>
-        <item>404: Sadness not found.</item>
-        <item>Sudo make me a sandwich.</item>
-        <item>Hello World!</item>
-        <item>Stack overflow? Stack hugs!</item>
-        <item>while(alive) { code(); }</item>
-        <item>Error 418: I\'m a teapot.</item>
-        <item>const happiness = true;</item>
-        <item>Pat pat~ (｡•̀ᴗ-)✧</item>
-        <item>Meow? (=^･ｪ･^=)</item>
-        <item>Loading cuteness... [▓▓▓▓▓▓] 100%</item>
-        <item>*stares* (・_・)</item>
-        <item>Boop! (•ω•)</item>
-        <item>Zzz... (-.-)zzZ</item>
-        <item>*nods* (๑•̀ㅂ•́)و✧</item>
-        <item>Ehehe~ (⁄ ⁄•⁄ω⁄•⁄ ⁄)</item>
-        <item>Chu~ (˘з˘)</item>
-        <item>*spins* (ノ´ヮ`)ノ*: ･ﾟ</item>
-        <item>Ganbare! ٩(•̀ᴗ•́)و</item>
-        <item>Yosh! (ง •̀_•́)ง</item>
-        <item>Yatta! ヽ(^o^)丿</item>
-        <item>Honto ni? (｡･ω･｡)</item>
-        <item>Maa maa~ (´ ω `)</item>
-        <item>Dame da yo~ (&gt;_&lt;)</item>
-        <item>(　･ω･)⊃</item>
-        <item>( ´ ▽ ` )ﾉ</item>
-        <item>(つ✧ω✧)つ</item>
-        <item>ヾ(･ω･*)ﾉ</item>
-        <item>(*´∀｀*)</item>
-        <item>(｡◕ ∀ ◕｡)</item>
-        <item>( ˘ω˘ )</item>
-        <item>ε-(´∀｀*)</item>
-        <item>(๑˃̵ᴗ˂̵)و</item>
-        <item>Don\'t forget to drink water~</item>
-        <item>Rice is ready!</item>
-        <item>It\'s anime o\'clock!</item>
-        <item>Time for a break?</item>
-        <item>Have you eaten?</item>
-        <item>Stretch time~</item>
-        <item>Compiling dreams...</item>
-        <item>Debugging reality...</item>
-        <item>System all green!</item>
-        <item>Cache refreshed!</item>
-        <item>Connection stable~</item>
-        <item>Happiness.exe running.</item>
-        <item>Are you there?</item>
-        <item>Staring contest? (*･ω･)</item>
-        <item>Don\'t ignore me~ (´･ω･`)</item>
-        <item>Battery check!</item>
-        <item>Remember to rest!</item>
-        <item>You matter!</item>
-        <item>Sending good vibes~</item>
-        <item>It\'s okay to be slow.</item>
-        <item>One step at a time~</item>
-        <item>Believe in yourself!</item>
-        <item>Nyoro~n</item>
-        <item>Puwa puwa~</item>
-        <item>Funya~</item>
-        <item>Mukyuu~</item>
-        <item>Hora hora~</item>
-        <item>Mou~!</item>
-        <item>Yare yare...</item>
-        <item>Saa...</item>
-        <item>Etto...</item>
-        <item>Ano ne...</item>
-        <item>Nee nee~</item>
-        <item>Moshi moshi~</item>
-        <item>Ja ne~</item>
-        <item>Mata ne!</item>
-        <item>Oyasumi~</item>
-        <item>Itadakimasu!</item>
-        <item>Gochisousama!</item>
-        <item>Tadaima!</item>
-        <item>Itterasshai!</item>
+        <item>Welcome to the Future Gadget Lab.</item>
+        <item>Shh. Our little secret.</item>
+        <item>Just as planned.</item>
+        <item>The moon looks lovely tonight.</item>
+        <item>The cherry trees are in bloom.</item>
+        <item>Found you, Menma!</item>
+        <item>Dango, dango, one big family ♪</item>
+        <item>It’s a favorite-socks kind of day.</item>
+        <item>Simple can be cute.</item>
+        <item>Those glasses suit you.</item>
+        <item>Twin tails today!</item>
+        <item>Pipiru piru piru pipiru pi!</item>
+        <item>Look up. The clouds are out for a stroll.</item>
+        <item>Stay close. It’s easy to get lost.</item>
+        <item>We all love Lain.</item>
+        <item>Right here, right now.</item>
+        <item>A tiny moment of despair…</item>
+        <item>Snack time, little fairies.</item>
+        <item>I’m a loaf of bread.</item>
+        <item>Panzer, forward!</item>
+        <item>Ginko just passed by.</item>
+        <item>Need an Odd Taxi?</item>
+        <item>Eizouken is back at work.</item>
+        <item>Up for ping-pong?</item>
+        <item>Dekomori has arrived!</item>
+        <item>Wicked Eye, awaken!</item>
+        <item>That’s love.</item>
+        <item>Sparkle, sparkle. Ba-dum!</item>
+        <item>Would you look at that!</item>
+        <item>Can we take it home?</item>
+        <item>All good, all good.</item>
+        <item>Which one will we draw today?</item>
+        <item>Critical hit: cuteness!</item>
+        <item>You leveled up!</item>
+        <item>A good spot to save.</item>
+        <item>Hear that? Boss music.</item>
+        <item>See you at the respawn point.</item>
+        <item>Nice play!</item>
+        <item>Party, this way!</item>
+        <item>Praise the sun!</item>
+        <item>One more round?</item>
+        <item>Hey, you’re finally awake.</item>
+        <item>Doctor, are you awake?</item>
+        <item>Where to, Traveler?</item>
+        <item>Morning, Captain.</item>
+        <item>Welcome back, Sensei.</item>
+        <item>What’s on the set list, Producer?</item>
+        <item>Snack time, Commander.</item>
+        <item>Hope today is bug-free.</item>
+        <item>Compiling happiness…</item>
+        <item>Time to push that dream.</item>
+        <item>404: worries not found.</item>
+        <item>What goes in your sandwich?</item>
+        <item>Hello, world.</item>
+        <item>Hug buffer overflowing.</item>
+        <item>Write a line, take a break.</item>
+        <item>418: I’m a teapot.</item>
+        <item>Let joy be a constant.</item>
+        <item>A little pat for you.</item>
+        <item>You speak cat, too?</item>
+        <item>Cuteness fully charged.</item>
+        <item>Staring…</item>
+        <item>Boop.</item>
+        <item>Purr… zzz.</item>
+        <item>Nod, nod.</item>
+        <item>Hehe. I’m a little shy.</item>
+        <item>Peep!</item>
+        <item>Time for a twirl.</item>
+        <item>Rooting for you!</item>
+        <item>Off we go.</item>
+        <item>Yay!</item>
+        <item>Really?</item>
+        <item>Take your time.</item>
+        <item>Oh, you rascal.</item>
+        <item>Here, catch!</item>
+        <item>A little wave for you.</item>
+        <item>A tiny star, just for you.</item>
+        <item>Tail swish.</item>
+        <item>I can’t help smiling.</item>
+        <item>Ooh, shiny.</item>
+        <item>Time for a catnap.</item>
+        <item>Phew.</item>
+        <item>Paws up. Ready!</item>
+        <item>Remember to drink some water.</item>
+        <item>The rice is ready.</item>
+        <item>Time for an episode.</item>
+        <item>Tiny break?</item>
+        <item>Had lunch yet?</item>
+        <item>Stand up for a stretch?</item>
+        <item>Still compiling dreams.</item>
+        <item>Tomorrow is for bug fixes.</item>
+        <item>All green lights today.</item>
+        <item>Save a little joy for later.</item>
+        <item>Hello? Can you hear me?</item>
+        <item>Happiness is up and running.</item>
+        <item>There you are.</item>
+        <item>First to blink loses.</item>
+        <item>Sit with me for a bit?</item>
+        <item>Remember to recharge, too.</item>
+        <item>Time for a breather.</item>
+        <item>Good to see you.</item>
+        <item>A pinch of luck for you.</item>
+        <item>Slow is fine.</item>
+        <item>One step at a time.</item>
+        <item>I’m cheering for you.</item>
+        <item>Wiggle, wiggle.</item>
+        <item>So soft.</item>
+        <item>Sleepy little meow.</item>
+        <item>Purr, purr.</item>
+        <item>Look over here!</item>
+        <item>Oh my.</item>
+        <item>What am I going to do with you?</item>
+        <item>And next…</item>
+        <item>Well, um…</item>
+        <item>Guess what.</item>
+        <item>Psst, listen.</item>
+        <item>Hellooo.</item>
+        <item>See you around.</item>
+        <item>Until next time.</item>
+        <item>Sweet dreams.</item>
+        <item>Time to dig in!</item>
+        <item>Thanks for the meal.</item>
+        <item>I’m home!</item>
+        <item>Have a good trip.</item>
+        <item>That cloud has cat ears.</item>
+        <item>A patch of sun by the window.</item>
+        <item>This corner is for your favorite color.</item>
+        <item>Half my fish treat is yours.</item>
+        <item>Guess where I hid the star.</item>
+        <item>I’ll sit beside the frame.</item>
+        <item>The breeze brought us a petal.</item>
+        <item>Even the moon likes a good drawing.</item>
     </string-array>
 </resources>

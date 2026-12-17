@@ -13,6 +13,7 @@ object WallpaperFiles {
     const val BUFFER_A = "wallpaper_buffer_a.png"
     const val BUFFER_B = "wallpaper_buffer_b.png"
     const val LEGACY_BUFFER = "wallpaper_buffer.png"
+    internal const val PREFETCH_MAX_AGE_MS = 36L * 60L * 60L * 1_000L
 
     fun homeFile(context: Context): File = File(context.filesDir, HOME)
     fun lockFile(context: Context): File = File(context.filesDir, LOCK)
@@ -42,10 +43,22 @@ object WallpaperFiles {
     fun firstReadyPrefetch(context: Context, expectedFingerprint: String? = null): File? {
         migrateLegacyBuffer(context)
         val prefs = WallpaperPrefs.prefs(context)
+        val nowMillis = System.currentTimeMillis()
         val ready = listOf(
             File(context.filesDir, BUFFER_A),
             File(context.filesDir, BUFFER_B),
-        ).filter { it.exists() && it.length() > 0L }
+        ).filter { file ->
+            if (!isPrefetchFresh(file, nowMillis)) {
+                if (file.exists()) {
+                    file.delete()
+                    val slot = if (file.name == BUFFER_B) "b" else "a"
+                    WallpaperPrefs.clearBufferSourceUrl(prefs, slot)
+                }
+                false
+            } else {
+                true
+            }
+        }
         val matched =
             if (expectedFingerprint == null) {
                 ready
@@ -56,6 +69,12 @@ object WallpaperFiles {
                 }
             }
         return matched.minByOrNull { it.lastModified() }
+    }
+
+    internal fun isPrefetchFresh(file: File, nowMillis: Long = System.currentTimeMillis()): Boolean {
+        if (!file.exists() || file.length() == 0L) return false
+        val ageMillis = nowMillis - file.lastModified()
+        return ageMillis in 0..PREFETCH_MAX_AGE_MS
     }
 
     fun migrateLegacyBuffer(context: Context) {

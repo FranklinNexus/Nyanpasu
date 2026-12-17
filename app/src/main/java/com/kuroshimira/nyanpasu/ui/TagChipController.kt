@@ -1,7 +1,6 @@
 package com.kuroshimira.nyanpasu.ui
 
 import android.content.SharedPreferences
-import android.graphics.Color
 import android.content.res.ColorStateList
 import android.view.View
 import android.widget.Toast
@@ -52,6 +51,8 @@ class TagChipController(
             activity.getString(R.string.accessibility_remove_tag, displayTag),
         )
         chip.isCheckable = true
+        chip.setCheckedIconResource(R.drawable.ic_check_bold)
+        chip.isCheckedIconVisible = true
         chip.isChecked = isStrict
         chip.isCloseIconVisible = true
         updateChipStyle(chip, isStrict)
@@ -70,10 +71,12 @@ class TagChipController(
         }
         chip.setOnCloseIconClickListener {
             binding.chipGroupTags.removeView(chip)
+            if (binding.chipGroupTags.childCount == 0) binding.tagStrip.visibility = View.GONE
             tagsMap.remove(displayTag)
             saveToPrefs()
         }
         binding.chipGroupTags.addView(chip)
+        binding.tagStrip.visibility = View.VISIBLE
     }
 
     fun saveToPrefs() {
@@ -90,12 +93,13 @@ class TagChipController(
             val onBrand = activity.getColor(R.color.button_on_text)
             chip.setTextColor(onBrand)
             chip.chipStrokeWidth = 0f
+            chip.checkedIconTint = ColorStateList.valueOf(onBrand)
             chip.closeIconTint = ColorStateList.valueOf(onBrand)
         } else {
-            val inactiveText = activity.getColor(R.color.inactive_control_text)
+            val inactiveText = activity.getColor(R.color.text_secondary)
             chip.chipBackgroundColor = ColorStateList.valueOf(activity.getColor(R.color.input_bg))
             chip.setTextColor(inactiveText)
-            chip.chipStrokeColor = ColorStateList.valueOf(Color.LTGRAY)
+            chip.chipStrokeColor = ColorStateList.valueOf(activity.getColor(R.color.control_outline))
             chip.chipStrokeWidth = activity.resources.displayMetrics.density
             chip.closeIconTint = ColorStateList.valueOf(inactiveText)
         }

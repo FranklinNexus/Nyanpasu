@@ -297,6 +297,7 @@ object AutoWallpaperScheduler {
         expectedScheduleIndex: Int,
         expectedScheduleGeneration: Long,
     ): Operation {
+        val prefs = WallpaperPrefs.prefs(context)
         val request = OneTimeWorkRequestBuilder<WallpaperWorker>()
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.MINUTES)
             .setInputData(
@@ -305,6 +306,8 @@ object AutoWallpaperScheduler {
                     "IS_AUTO" to true,
                     AutoWallpaperTickWorker.INPUT_SCHEDULE_INDEX to expectedScheduleIndex,
                     AutoWallpaperTickWorker.INPUT_SCHEDULE_GENERATION to expectedScheduleGeneration,
+                    WallpaperWorker.INPUT_PERIODIC_FINGERPRINT to WallpaperPrefs.prefetchSnapshotFingerprint(prefs),
+                    WallpaperWorker.INPUT_PERIODIC_MANUAL_GENERATION to WallpaperPrefs.readManualRefreshGeneration(prefs),
                 ),
             )
             .addTag(WallpaperWorkNames.TAG_AUTO_PERIODIC_APPLY)

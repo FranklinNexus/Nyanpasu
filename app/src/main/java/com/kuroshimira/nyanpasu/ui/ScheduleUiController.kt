@@ -1,13 +1,18 @@
 package com.kuroshimira.nyanpasu.ui
 
+import android.text.format.DateFormat
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.kuroshimira.nyanpasu.R
 import com.kuroshimira.nyanpasu.databinding.ActivityMainBinding
 import com.kuroshimira.nyanpasu.schedule.AutoWallpaperScheduler
+import com.kuroshimira.nyanpasu.schedule.LastAutoUpdate
 import com.kuroshimira.nyanpasu.schedule.ScheduleResult
 import com.kuroshimira.nyanpasu.wallpaper.WallpaperPrefs
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * 自动换壁纸开关、调度间隔 UI；从 [MainActivity] 拆出。
@@ -41,7 +46,7 @@ class ScheduleUiController(
     fun updateInfoText(index: Int) {
         binding.tvScheduleInfo.text =
             activity.getString(
-                R.string.schedule_auto_label,
+                if (binding.switchDaily.isChecked) R.string.schedule_auto_label else R.string.schedule_off_label,
                 WallpaperPrefs.scheduleLabel(activity, index),
             )
     }
@@ -49,8 +54,16 @@ class ScheduleUiController(
     fun showScheduleDialog() {
         val labels =
             Array(WallpaperPrefs.SCHEDULE_COUNT) { WallpaperPrefs.scheduleLabel(activity, it) }
-        AlertDialog.Builder(activity)
-            .setTitle(R.string.schedule_dialog_title)
+        val receipt = LastAutoUpdate.read(WallpaperPrefs.prefs(activity))
+        val title = activity.getString(R.string.schedule_dialog_title)
+        MaterialAlertDialogBuilder(activity)
+            .setTitle(if (receipt == null) title else {
+                val (time, result) = receipt
+                val skeleton = if (DateFormat.is24HourFormat(activity)) "yMMMdHm" else "yMMMdhm"
+                val pattern = DateFormat.getBestDateTimePattern(Locale.ENGLISH, skeleton)
+                val formatted = SimpleDateFormat(pattern, Locale.ENGLISH).format(Date(time))
+                activity.getString(R.string.schedule_with_receipt, title, formatted, activity.getString(result.label))
+            })
             .setItems(labels) { _, which ->
                 val index = WallpaperPrefs.coerceScheduleIndex(which)
                 WallpaperPrefs.prefs(activity).edit()

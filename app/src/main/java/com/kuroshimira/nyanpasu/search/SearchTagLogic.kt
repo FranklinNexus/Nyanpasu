@@ -17,15 +17,14 @@ internal object SearchNicheRegistry {
         val danbooruBoostOrs: List<String> = emptyList(),
     ) {
         fun matchesUserTags(norm: List<String>): Boolean {
-            val blob = norm.joinToString("|")
             return intentMarkers.any { marker ->
                 val m = marker.lowercase()
                 val asciiShort =
                     m.isNotEmpty() && m.all { it in 'a'..'z' || it in '0'..'9' } && m.length <= 3
-                if (asciiShort) {
+                if (asciiShort || m.length == 1) {
                     norm.any { it == m }
                 } else {
-                    m in blob || norm.any { it.contains(m) }
+                    norm.any { it.contains(m) }
                 }
             }
         }
@@ -366,6 +365,7 @@ object TagExpander {
             "女仆", "maid" -> "maid"
             "和服", "着物" -> "kimono"
             "眼镜", "眼鏡" -> "glasses"
+            "足球" -> "soccer"
             "双马尾" -> "twintails"
             "单马尾" -> "ponytail"
             "巨乳" -> "large_breasts"

@@ -8,6 +8,14 @@ import android.util.Log
 import android.view.View
 import android.content.res.ColorStateList
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.Lifecycle
+import androidx.work.Data
+import coil.request.CachePolicy
+import coil.request.ImageRequest
+import coil.request.SuccessResult
+import com.kuroshimira.nyanpasu.network.NetworkImageLoader
+import com.kuroshimira.nyanpasu.network.WallpaperUrlPolicy
+import com.kuroshimira.nyanpasu.work.WallpaperWorker
 import com.kuroshimira.nyanpasu.R
 import com.kuroshimira.nyanpasu.databinding.ActivityMainBinding
 import com.kuroshimira.nyanpasu.wallpaper.WallpaperApplier
@@ -16,12 +24,13 @@ import com.kuroshimira.nyanpasu.wallpaper.WallpaperFiles
 import com.kuroshimira.nyanpasu.wallpaper.WallpaperPrefs
 import com.kuroshimira.nyanpasu.wallpaper.WallpaperTargetMode
 import com.kuroshimira.nyanpasu.wallpaper.WallpaperWriteGuard
-import com.kuroshimira.nyanpasu.work.PrefetchCoordinator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
+import java.util.UUID
 
 /**
  * 预览框比例、双屏切换指示、解码显示与可见区域裁剪设壁纸。
@@ -30,18 +39,84 @@ class PreviewController(
     private val activity: AppCompatActivity,
     private val binding: ActivityMainBinding,
     private val scope: CoroutineScope,
-    private val state: State,
-    private val prefetchCoordinator: () -> PrefetchCoordinator,
+    private val state: WallpaperPreviewState,
 ) {
 
-    data class State(
-        var homeState: Int,
-        var lockState: Int,
-        var isPreviewingHome: Boolean,
+    private val loads = PreviewLoad()
+    private val imageLoader by lazy { NetworkImageLoader.forApp(activity) }
+    private val quickPreview = ManualRefreshPreview(
+        scope = scope,
+        selectedSource = ::selectedSource,
+        isCurrent = { id, generation, settings ->
+            val prefs = WallpaperPrefs.prefs(activity)
+            activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+                !activity.isFinishing && state.isPreviewingHome == (state.homeState > 0) &&
+                WallpaperPrefs.readActiveManualWorkId(prefs) == id.toString() &&
+                WallpaperPrefs.readManualRefreshGeneration(prefs) == generation &&
+                WallpaperPrefs.prefetchSnapshotFingerprint(prefs) == settings
+        },
+        fetch = { url ->
+            if (!WallpaperUrlPolicy.isImageRequestAllowed(url)) null else withTimeoutOrNull(12_000L) {
+                val request = ImageRequest.Builder(activity)
+                    .data(withContext(Dispatchers.IO) { com.kuroshimira.nyanpasu.network.BundledArtwork.source(activity, url) })
+                    .size(720, 720)
+                    .scale(coil.size.Scale.FIT)
+                    .memoryCachePolicy(CachePolicy.DISABLED)
+                    .diskCachePolicy(CachePolicy.DISABLED)
+                    .build()
+                (imageLoader.execute(request) as? SuccessResult)?.drawable
+            }
+        },
+        render = { drawable ->
+            val visible = drawable != null
+            if (visible) binding.tvQuickPreviewStatus.setText(R.string.status_quick_preview)
+            binding.ivQuickPreview.setImageDrawable(drawable)
+            binding.quickPreviewLayer.visibility = if (visible) View.VISIBLE else View.GONE
+            binding.ivPreview.visibility = if (visible) View.INVISIBLE else View.VISIBLE
+            binding.btnSave.isEnabled = !visible
+            binding.btnUndo.isEnabled = !visible
+            if (visible) Log.println(Log.INFO, "NyanpasuRefresh", "preview visible")
+        },
     )
 
-    private var previewLoadGeneration = 0
-    private var previewSourceKey: String? = null
+    fun beginManualPreview(id: UUID, generation: Long) {
+        // The first download belongs to Home in dual mode, and Lock in lock-only mode.
+        state.isPreviewingHome = state.homeState > 0
+        loadPreview()
+        val settings = WallpaperPrefs.prefetchSnapshotFingerprint(WallpaperPrefs.prefs(activity))
+        quickPreview.begin(id, generation, settings)
+        quickPreview.offer(id, generation, settings, "prepared:$id") {
+            PreparedPreview.load(activity.applicationContext, settings, generation)?.let {
+                BitmapDrawable(activity.resources, it)
+            }
+        }
+    }
+
+    fun manualPreviewProgress(id: UUID, data: Data) {
+        // The worker rejected or missed the prepared slots and switched to a network search.
+        if (data.getString(WallpaperWorker.PROGRESS_PHASE) == WallpaperWorker.PHASE_SEARCHING &&
+            data.getString(WallpaperWorker.PROGRESS_PREVIEW_URL).isNullOrEmpty()) quickPreview.discardPrepared(id)
+        val url = data.getString(WallpaperWorker.PROGRESS_PREVIEW_URL) ?: return
+        quickPreview.offer(id, data.getLong(WallpaperWorker.PROGRESS_PREVIEW_GENERATION, -1L),
+            data.getString(WallpaperWorker.PROGRESS_PREVIEW_FINGERPRINT), url)
+    }
+
+    fun finishManualPreview(id: UUID, accepted: Boolean) {
+        if (quickPreview.finish(id, accepted, loads.displayed)) {
+            binding.tvQuickPreviewStatus.setText(if (state.isPreviewingHome) R.string.status_quick_preview_home else R.string.status_quick_preview_lock)
+        }
+    }
+
+    fun dismissManualPreview() = quickPreview.dismiss()
+
+    private fun selectedSource(): PreviewSource? {
+        val file = if (state.isPreviewingHome) WallpaperFiles.homeFile(activity) else WallpaperFiles.lockFile(activity)
+        return PreviewSource.read(file)
+    }
+
+    /** Saving and cropping must use the file that actually produced the current preview. */
+    fun displayedFile(): File? =
+        if (quickPreview.showing) null else loads.displayed?.takeIf { it == selectedSource() }?.file
 
     fun setupAspectRatio() {
         val metrics = activity.resources.displayMetrics
@@ -53,60 +128,55 @@ class PreviewController(
 
     fun loadPreview() {
         updateIndicator()
-        val homeFile = WallpaperFiles.homeFile(activity)
-        val lockFile = WallpaperFiles.lockFile(activity)
-        val targetFile = if (state.isPreviewingHome) homeFile else lockFile
-        val dual = WallpaperTargetMode.isDualMode(state.homeState, state.lockState)
-        val finalFile =
-            when {
-                targetFile.exists() -> targetFile
-                dual && !state.isPreviewingHome -> null
-                state.isPreviewingHome && homeFile.exists() -> homeFile
-                !dual && homeFile.exists() -> homeFile
-                else -> null
-            }
-
-        val generation = ++previewLoadGeneration
-        if (finalFile == null) {
-            previewSourceKey = null
+        val source = selectedSource()
+        quickPreview.onSelection(source)
+        if (source == null) {
             clearPreviewBitmap()
+            binding.tvPreviewUnavailable.setText(R.string.no_wallpaper_yet)
+            binding.tvPreviewUnavailable.visibility = View.VISIBLE
             return
         }
-
-        val sourceKey = "${finalFile.absolutePath}:${finalFile.lastModified()}:${state.isPreviewingHome}"
-        if (sourceKey != previewSourceKey) {
-            binding.ivPreview.scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
-            previewSourceKey = sourceKey
+        val previousFile = loads.displayed?.file
+        if (previousFile != null && previousFile != source.file) {
+            clearPreviewBitmap()
         }
-
+        val request = loads.begin(source) ?: return
+        binding.tvPreviewUnavailable.visibility = View.GONE
         scope.launch {
-            val file = finalFile
-            val bitmap = withContext(Dispatchers.IO) { PreviewHelpers.decode(file) }
-            if (generation != previewLoadGeneration || activity.isFinishing) {
+            val bitmap = withContext(Dispatchers.IO) { PreviewHelpers.decode(source.file) }
+            val stillSelected = source == selectedSource()
+            if (!loads.finish(request, bitmap != null && stillSelected) || activity.isFinishing) {
                 bitmap?.recycle()
                 return@launch
             }
+            if (!stillSelected) {
+                bitmap?.recycle()
+                loadPreview()
+                return@launch
+            }
             if (bitmap != null) {
+                binding.ivPreview.scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
                 setPreviewBitmap(bitmap)
             } else {
-                Log.e("PreviewController", "Failed to decode ${file.name}, removing corrupt file")
+                // A transient decode failure (including memory pressure) does not prove corruption.
+                Log.w("PreviewController", "Could not decode preview ${source.file.name}")
                 clearPreviewBitmap()
-                WallpaperWriteGuard.withWriteLock {
-                    withContext(Dispatchers.IO) { file.delete() }
-                }
-                prefetchCoordinator().maybeApplyToPreview()
+                binding.tvPreviewUnavailable.setText(R.string.preview_decode_failed)
+                binding.tvPreviewUnavailable.visibility = View.VISIBLE
+            }
+            if (quickPreview.onStoredDecode(source) && bitmap != null) {
+                Log.i("NyanpasuRefresh", "preview replaced by stored wallpaper")
             }
         }
     }
 
     fun toggleDualPreviewIfPossible(): Boolean {
+        // The provisional image belongs to the refresh target until the stored image takes over.
+        if (quickPreview.isActive) return false
         if (!WallpaperTargetMode.isDualMode(state.homeState, state.lockState)) return false
         state.isPreviewingHome = !state.isPreviewingHome
         binding.ivPreview.setScale(1f, false)
-        binding.ivPreview.animate().alpha(0.5f).setDuration(100).withEndAction {
-            loadPreview()
-            binding.ivPreview.animate().alpha(1f).setDuration(100).start()
-        }.start()
+        loadPreview()
         return true
     }
 
@@ -115,40 +185,38 @@ class PreviewController(
         binding.tvViewIndicator.isFocusable = true
         binding.tvViewIndicator.setOnClickListener { onToggle() }
 
-        val photoView = binding.ivPreview
-        photoView.setOnPhotoTapListener { _, _, _ -> onToggle() }
-        photoView.setOnViewTapListener { _, _, _ -> onToggle() }
+        // PhotoView calls both the view and photo callbacks for a tap inside the image.
+        binding.ivPreview.setOnViewTapListener { _, _, _ -> onToggle() }
+        binding.quickPreviewLayer.setOnClickListener { onToggle() }
     }
 
     fun applyCurrentVisibleToTarget(flag: Int): Boolean {
+        if (quickPreview.showing) return false
         val targetSnapshot = TargetSnapshot(state.homeState, state.lockState)
         val photoView = binding.ivPreview
         val previewBitmap = (photoView.drawable as? BitmapDrawable)?.bitmap ?: return false
-        val sourceFile = wallpaperFileForFlag(flag, targetSnapshot)
-        if (!sourceFile.exists()) {
-            return false
-        }
+        val source = loads.displayed?.takeIf { it == selectedSource() } ?: return false
         val refW = previewBitmap.width
         val refH = previewBitmap.height
         val cropRect = PreviewHelpers.visibleCropRect(photoView, refW, refH)
         if (cropRect == null) {
             scope.launch {
-                WallpaperWriteGuard.withWriteLock { applyFromFileLocked(flag, targetSnapshot) }
+                WallpaperWriteGuard.withWriteLock { applyFromFileLocked(flag, targetSnapshot, source) }
             }
             return true
         }
         scope.launch {
             WallpaperWriteGuard.withWriteLock {
-                if (!isTargetSnapshotCurrent(targetSnapshot)) return@withWriteLock
+                if (!isTargetSnapshotCurrent(targetSnapshot) || source != selectedSource()) return@withWriteLock
                 try {
                     var sourceBitmap: Bitmap? = null
                     val croppedBitmap = withContext(Dispatchers.IO) {
-                        sourceBitmap = PreviewHelpers.decodeForApply(sourceFile) ?: return@withContext null
+                        sourceBitmap = PreviewHelpers.decodeForApply(source.file) ?: return@withContext null
                         PreviewHelpers.cropFromRect(sourceBitmap!!, cropRect, refW, refH)
                     }
-                    sourceBitmap?.takeIf { !it.isRecycled }?.recycle()
+                    sourceBitmap?.takeIf { it !== croppedBitmap && !it.isRecycled }?.recycle()
                     if (croppedBitmap == null) {
-                        applyFromFileLocked(flag, targetSnapshot)
+                        applyFromFileLocked(flag, targetSnapshot, source)
                         return@withWriteLock
                     }
                     val displayMetrics = activity.resources.displayMetrics
@@ -171,7 +239,7 @@ class PreviewController(
                     }
                 } catch (e: Exception) {
                     Log.e("PreviewController", "Visible crop apply failed; using stored file", e)
-                    applyFromFileLocked(flag, targetSnapshot)
+                    applyFromFileLocked(flag, targetSnapshot, source)
                 }
             }
         }
@@ -179,6 +247,8 @@ class PreviewController(
     }
 
     fun clearPreviewBitmap() {
+        loads.clear()
+        binding.tvPreviewUnavailable.visibility = View.GONE
         val old = (binding.ivPreview.drawable as? BitmapDrawable)?.bitmap
         binding.ivPreview.setImageDrawable(null)
         if (old != null && !old.isRecycled) old.recycle()
@@ -191,54 +261,20 @@ class PreviewController(
             return
         }
         binding.tvViewIndicator.visibility = View.VISIBLE
-        val pinkColor = ColorStateList.valueOf(activity.getColor(R.color.brand_pink))
-        val blueColor = ColorStateList.valueOf(activity.getColor(R.color.brand_blue))
-        if (state.isPreviewingHome) {
-            binding.tvViewIndicator.text = activity.getString(R.string.indicator_home)
-            binding.tvViewIndicator.backgroundTintList = if (state.homeState == 2) blueColor else pinkColor
-        } else {
-            binding.tvViewIndicator.text = activity.getString(R.string.indicator_lock)
-            binding.tvViewIndicator.backgroundTintList = if (state.lockState == 2) blueColor else pinkColor
+        val home = state.isPreviewingHome
+        val group = WallpaperGroupStyle.forState(if (home) state.homeState else state.lockState)
+        binding.tvViewIndicator.apply {
+            setText(if (home) R.string.indicator_home else R.string.indicator_lock)
+            backgroundTintList = ColorStateList.valueOf(activity.getColor(group.fill))
+            setCompoundDrawablesRelativeWithIntrinsicBounds(group.mark, 0, 0, 0)
         }
     }
 
-    private fun wallpaperFileForFlag(flag: Int, targetSnapshot: TargetSnapshot): File {
-        val homeFile = WallpaperFiles.homeFile(activity)
-        val lockFile = WallpaperFiles.lockFile(activity)
-        return if (flag == WallpaperManager.FLAG_SYSTEM) {
-            homeFile
-        } else if (lockFile.exists() && lockFile.length() > 0L) {
-            lockFile
-        } else if (!WallpaperTargetMode.isDualMode(
-                targetSnapshot.homeState,
-                targetSnapshot.lockState,
-            ) && homeFile.exists()
-        ) {
-            homeFile
-        } else {
-            lockFile
-        }
-    }
-
-    private suspend fun applyFromFileLocked(flag: Int, targetSnapshot: TargetSnapshot) {
-        if (!isTargetSnapshotCurrent(targetSnapshot)) return
-        val homeFile = WallpaperFiles.homeFile(activity)
-        val lockFile = WallpaperFiles.lockFile(activity)
-        val sourceFile = if (flag == WallpaperManager.FLAG_SYSTEM) homeFile else lockFile
-        val dual = WallpaperTargetMode.isDualMode(
-            targetSnapshot.homeState,
-            targetSnapshot.lockState,
-        )
-        val finalFile =
-            when {
-                sourceFile.exists() -> sourceFile
-                dual && flag == WallpaperManager.FLAG_LOCK -> return
-                homeFile.exists() -> homeFile
-                else -> return
-            }
+    private suspend fun applyFromFileLocked(flag: Int, targetSnapshot: TargetSnapshot, source: PreviewSource) {
+        if (!isTargetSnapshotCurrent(targetSnapshot) || source != selectedSource()) return
         var bitmap: Bitmap? = null
         try {
-            bitmap = withContext(Dispatchers.IO) { PreviewHelpers.decode(finalFile) } ?: return
+            bitmap = withContext(Dispatchers.IO) { PreviewHelpers.decode(source.file) } ?: return
             if (!isTargetSnapshotCurrent(targetSnapshot)) return
             val result = applyBitmapForToggle(bitmap, flag, targetSnapshot)
             showToggleResult(flag, result, targetSnapshot)

@@ -14,18 +14,24 @@ object EndpointHealthTracker {
     )
 
     private val lock = Any()
-    private val statsByHost = mutableMapOf<String, Stats>()
+    // JSON success on a same-host API (e.g. Safebooru) is not evidence that its image bytes work.
+    private val downloads = mutableMapOf<String, Stats>()
+    private val listings = mutableMapOf<String, Stats>()
     private var sessionKey: String? = null
 
     fun switchSession(key: String) {
         synchronized(lock) {
             if (sessionKey == key) return
             sessionKey = key
-            statsByHost.clear()
+            downloads.clear()
+            listings.clear()
         }
     }
 
-    fun record(url: String, success: Boolean, elapsedMs: Long) {
+    fun record(url: String, success: Boolean, elapsedMs: Long) = record(downloads, url, success, elapsedMs)
+    fun recordListing(url: String, success: Boolean, elapsedMs: Long) = record(listings, url, success, elapsedMs)
+
+    private fun record(statsByHost: MutableMap<String, Stats>, url: String, success: Boolean, elapsedMs: Long) {
         val host = host(url) ?: return
         synchronized(lock) {
             val stats = statsByHost.getOrPut(host) { Stats() }
@@ -56,7 +62,23 @@ object EndpointHealthTracker {
     }
 
     /** 未知 host 保持传入顺序；熔断 host 在尚有可用候选时不会继续消耗超时。 */
-    fun rank(urls: List<String>): List<String> {
+    fun rank(urls: List<String>): List<String> = rank(downloads, urls)
+    fun rankListings(urls: List<String>): List<String> = rank(listings, urls)
+
+    /** Preserve all eligible providers; known working image bytes get a head start on this network. */
+    internal fun <T> preferImageHosts(routes: List<T>, hosts: (T) -> List<String>): List<T> = synchronized(lock) {
+        val now = System.currentTimeMillis()
+        routes.sortedByDescending { route ->
+            hosts(route).mapNotNull { downloads[it] }.maxOfOrNull {
+                if (it.openUntilMs > now) -1_000.0 else score(it)
+            } ?: 0.0
+        }
+    }
+
+    private fun score(stats: Stats): Double = (stats.reliabilityEwma - 0.5) * 200.0 -
+        stats.latencyEwmaMs / 250.0 - stats.consecutiveFailures * 15.0
+
+    private fun rank(statsByHost: Map<String, Stats>, urls: List<String>): List<String> {
         val now = System.currentTimeMillis()
         return synchronized(lock) {
             val indexed = urls.distinct().withIndex().toList()
@@ -78,9 +100,7 @@ object EndpointHealthTracker {
                 .sortedWith(
                     compareByDescending<IndexedValue<String>> {
                         val stats = statsByHost[host(it.value)] ?: return@compareByDescending 0.0
-                        (stats.reliabilityEwma - 0.5) * 200.0 -
-                            stats.latencyEwmaMs / 250.0 -
-                            stats.consecutiveFailures * 15.0
+                        score(stats)
                     }.thenBy { it.index },
                 )
                 .map { it.value }
@@ -90,7 +110,8 @@ object EndpointHealthTracker {
     internal fun resetForTests() {
         synchronized(lock) {
             sessionKey = null
-            statsByHost.clear()
+            downloads.clear()
+            listings.clear()
         }
     }
 

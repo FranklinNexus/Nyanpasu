@@ -28,6 +28,8 @@ class SearchTierBudgetTest {
     @Test
     fun run_returnsBlockResultWithinCap() = runBlocking {
         val budget = SearchTierBudget(totalMs = 5_000L)
+        assertNull(budget.run<String>(1000L) { null })
+        assertFalse(budget.didTimeOut())
         assertEquals("tier1", budget.run(SearchTierBudget.TIER1_MS) { "tier1" })
     }
 
@@ -40,6 +42,7 @@ class SearchTierBudgetTest {
                 "late"
             }
         assertNull(result)
+        assertTrue(budget.didTimeOut())
     }
 
     @Test

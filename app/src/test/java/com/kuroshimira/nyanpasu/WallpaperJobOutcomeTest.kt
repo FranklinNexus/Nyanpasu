@@ -4,6 +4,7 @@ import com.kuroshimira.nyanpasu.wallpaper.WallpaperApplyResult
 import com.kuroshimira.nyanpasu.work.WallpaperJobOutcome
 import com.kuroshimira.nyanpasu.work.WallpaperFailureKind
 import com.kuroshimira.nyanpasu.work.WallpaperPipeline
+import com.kuroshimira.nyanpasu.work.WallpaperWorker
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -62,5 +63,31 @@ class WallpaperJobOutcomeTest {
         assertTrue(noMatch.retryRecommended)
         assertEquals(WallpaperFailureKind.NETWORK, network.failureKind)
         assertFalse(network.retryRecommended)
+    }
+
+    @Test
+    fun periodicTransferFailures_retryTwiceWithoutRetryingContentMismatches() {
+        val failures = listOf(
+            WallpaperJobOutcome.downloadFailed(),
+            WallpaperJobOutcome.searchTimedOut(),
+            WallpaperJobOutcome.networkUnavailable(),
+        )
+        for (outcome in failures) {
+            val restored = WallpaperJobOutcome.fromWorkData(outcome.toWorkData())
+            assertTrue(WallpaperWorker.shouldRetryPeriodicTransfer(restored, 0))
+            assertTrue(WallpaperWorker.shouldRetryPeriodicTransfer(restored, 1))
+            assertFalse(WallpaperWorker.shouldRetryPeriodicTransfer(restored, 2))
+        }
+        assertFalse(WallpaperWorker.shouldRetryPeriodicTransfer(WallpaperJobOutcome.searchFailed(), 0))
+    }
+
+    @Test
+    fun periodicTransferDoesNotReplayAnAlreadyAppliedTarget() {
+        val failed = WallpaperJobOutcome.downloadFailed()
+        for (result in listOf(WallpaperApplyResult(true, false), WallpaperApplyResult(false, true), WallpaperApplyResult())) {
+            assertFalse(WallpaperWorker.shouldRetryPeriodicTransfer(failed.copy(applyResult = result), 0))
+        }
+        assertFalse(WallpaperWorker.shouldRetryPeriodicTransfer(failed.copy(ok = true), 0))
+        assertFalse(WallpaperWorker.shouldRetryPeriodicTransfer(failed.copy(superseded = true), 0))
     }
 }

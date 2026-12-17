@@ -23,6 +23,14 @@ class WallpaperUrlPolicyTest {
     }
 
     @Test
+    fun wallhavenOriginalHostOnly() {
+        assertTrue(WallpaperUrlPolicy.isHostAllowed("w.wallhaven.cc"))
+        assertFalse(WallpaperUrlPolicy.isHostAllowed("w.wallhaven.cc.example.org"))
+        assertFalse(WallpaperUrlPolicy.isHostAllowed("other.wallhaven.cc"))
+        assertFalse(WallpaperUrlPolicy.isHostAllowed("th.wallhaven.cc"))
+    }
+
+    @Test
     fun isHostAllowed_pixivNl() {
         assertTrue(WallpaperUrlPolicy.isHostAllowed("i.pixiv.nl"))
     }

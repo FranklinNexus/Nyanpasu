@@ -5,8 +5,8 @@
   Anime wallpapers for Android 7.0 and up. Pick one for both screens, or give each its own.
 </p>
 <p align="center">
-  <a href="https://github.com/FranklinNexus/Nyanpasu/releases/latest">Published APK (1.2.5)</a> ·
-  <a href="https://github.com/FranklinNexus/Nyanpasu/tree/ui/compact-home-hints">Preview source (1.2.20)</a> ·
+  <a href="https://github.com/FranklinNexus/Nyanpasu/releases/latest/download/app-release.apk">Download APK</a> ·
+  <a href="https://github.com/FranklinNexus/Nyanpasu/releases/latest">Release notes</a> ·
   <a href="#build-it-yourself">Build from source</a>
 </p>
 
@@ -20,7 +20,7 @@
 
 1. Tap **Home** or **Lock** to cycle through **heart**, **star** and **off**. Two hearts or two stars share one wallpaper. A heart and a star get different pictures. Leave a screen off to keep its current wallpaper.
 2. Choose **Pure** for all-ages artwork. Add a tag if you have something in mind: **Required** keeps it in the search; **Preferred** leaves room for other results.
-3. Tap **Refresh**. On a slow connection, a **Quick preview** may appear while the wallpaper downloads. Once it’s set, tap the picture to switch between the Home and Lock previews.
+3. Tap **Refresh**. If a matching picture is ready on your device, **Quick preview** shows it while the app checks for a sharper copy. Otherwise, you may see a thumbnail as the wallpaper downloads. Once it’s set, tap the picture to switch between the Home and Lock previews.
 
 ## Make it yours
 
@@ -49,7 +49,7 @@ The debug APK is at `.out/app/outputs/apk/debug/app-debug.apk`.
 
 ## Privacy & artwork
 
-No account, ads or analytics. Wallpaper history stays on your device. Searches and downloads go directly to third-party image services, which can see your IP address and search terms. See the [privacy policy](https://github.com/FranklinNexus/Nyanpasu/blob/ui/compact-home-hints/PRIVACY_POLICY.md) for details.
+No account, ads or analytics. Wallpaper history stays on your device. Searches and downloads go directly to third-party image services, which can see your IP address and search terms. See the [privacy policy](PRIVACY_POLICY.md) for details.
 
 The software uses the [MIT license](LICENSE). Wallpapers keep their artists’ licenses. Nyanpasu also includes a collection of *Pepper&Carrot* illustrations by **David Revoy**, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See the [collection credits](https://github.com/FranklinNexus/Nyanpasu/blob/ui/compact-home-hints/docs/PEPPERCARROT_ART.md) for the originals.
 

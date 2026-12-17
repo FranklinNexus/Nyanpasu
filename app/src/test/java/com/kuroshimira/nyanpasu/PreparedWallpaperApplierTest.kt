@@ -41,6 +41,7 @@ class PreparedWallpaperApplierTest {
         } finally {
             bitmap.recycle()
         }
+        prepared.setLastModified(System.currentTimeMillis())
         WallpaperPrefs.saveBufferSourceUrl(prefs, "a", "https://i.pximg.net/test.jpg", fingerprint)
 
         val outcome = PreparedWallpaperApplier.tryApply(context)
@@ -66,7 +67,7 @@ class PreparedWallpaperApplierTest {
         val outcome =
             PreparedWallpaperApplier.tryApply(
                 context = context,
-                applyWallpaper = { _, _, _, _ ->
+                applyWallpaper = { _, _, _, _, _ ->
                     attempts += 1
                     WallpaperApplyResult(homeOk = attempts > 1)
                 },
@@ -88,8 +89,8 @@ class PreparedWallpaperApplierTest {
         savePrepared(context, "a", Color.RED, fingerprint, modifiedAt = 1_000L)
         savePrepared(context, "b", Color.BLUE, fingerprint, modifiedAt = 2_000L)
         var attempts = 0
-        val alwaysFail: suspend (android.content.Context, Bitmap, Int, Int) -> WallpaperApplyResult =
-            { _, _, _, _ ->
+        val alwaysFail: suspend (android.content.Context, Bitmap, Int, Int, Bitmap?) -> WallpaperApplyResult =
+            { _, _, _, _, _ ->
                 attempts += 1
                 WallpaperApplyResult(homeOk = false)
             }
@@ -108,6 +109,95 @@ class PreparedWallpaperApplierTest {
     }
 
     @Test
+    fun preparedImageIsDiscardedWhenVisualMatchesCurrentWallpaperAcrossDifferentUrl() = runBlocking {
+        val context = RuntimeEnvironment.getApplication()
+        val prefs = prepareHomeOnlyState(context)
+        val fingerprint = WallpaperPrefs.prefetchSnapshotFingerprint(prefs)
+        val current = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }
+        try {
+            WallpaperFiles.saveBitmapSafely(context, current, WallpaperFiles.HOME)
+        } finally {
+            current.recycle()
+        }
+        savePrepared(context, "a", Color.RED, fingerprint, modifiedAt = 1_000L)
+        prefs.edit().putString(WallpaperPrefs.KEY_BUFFER_URL_A, "https://different-cdn.example/new-url.png").commit()
+        var applyCalls = 0
+
+        val outcome = PreparedWallpaperApplier.tryApply(context, applyWallpaper = { _, _, _, _, _ ->
+            applyCalls++
+            WallpaperApplyResult(homeOk = true)
+        })
+
+        assertNull(outcome)
+        assertEquals(0, applyCalls)
+        assertFalse(WallpaperFiles.bufferFile(context, "a").exists())
+        assertNull(WallpaperPrefs.readBufferSourceUrl(prefs, "a"))
+    }
+
+    @Test
+    fun partiallyAcceptedWallpaperPersistsOnlySuccessfulTargetsWithoutTryingAnotherSlot() = runBlocking {
+        val context = RuntimeEnvironment.getApplication()
+        for (result in listOf(WallpaperApplyResult(true, false), WallpaperApplyResult(false, true))) {
+            val prefs = prepareHomeOnlyState(context)
+            WallpaperFiles.lockFile(context).delete()
+            prefs.edit().putInt(WallpaperPrefs.KEY_LOCK_STATE, 1).commit()
+            val fingerprint = WallpaperPrefs.prefetchSnapshotFingerprint(prefs)
+            savePrepared(context, "a", Color.RED, fingerprint, 1_000L)
+            savePrepared(context, "b", Color.BLUE, fingerprint, 2_000L)
+            var calls = 0
+
+            val outcome = PreparedWallpaperApplier.tryApply(context, applyWallpaper = { _, _, _, _, _ ->
+                calls++
+                result
+            })
+
+            assertEquals(1, calls)
+            assertEquals(false, outcome?.ok)
+            assertEquals(result, outcome?.applyResult)
+            val saved = if (result.homeOk) WallpaperFiles.homeFile(context) else WallpaperFiles.lockFile(context)
+            val untouched = if (result.homeOk) WallpaperFiles.lockFile(context) else WallpaperFiles.homeFile(context)
+            assertTrue(saved.isFile && saved.length() > 0L)
+            assertFalse(untouched.exists())
+            assertFalse(prefs.contains(WallpaperPrefs.KEY_LAST_SYSTEM_APPLY_STAMP))
+            assertNull(WallpaperPrefs.readBufferFingerprint(prefs, "a"))
+            assertTrue(WallpaperFiles.bufferFile(context, "b").isFile)
+            assertEquals(fingerprint, WallpaperPrefs.readBufferFingerprint(prefs, "b"))
+        }
+    }
+
+    @Test
+    fun localSaveFailureAfterBothTargetsAcceptedStopsWithoutApplyingSecondSlot() = runBlocking {
+        val context = RuntimeEnvironment.getApplication()
+        val prefs = prepareHomeOnlyState(context)
+        prefs.edit().putInt(WallpaperPrefs.KEY_LOCK_STATE, 1).commit()
+        val fingerprint = WallpaperPrefs.prefetchSnapshotFingerprint(prefs)
+        savePrepared(context, "a", Color.RED, fingerprint, 1_000L)
+        savePrepared(context, "b", Color.BLUE, fingerprint, 2_000L)
+        var calls = 0
+        val lockCache = WallpaperFiles.lockFile(context)
+        lockCache.delete()
+        assertTrue(lockCache.mkdir())
+        val obstacle = lockCache.resolve("keep")
+        assertTrue(obstacle.createNewFile())
+        try {
+            val outcome = PreparedWallpaperApplier.tryApply(context, applyWallpaper = { _, _, _, _, _ ->
+                calls++
+                WallpaperApplyResult(true, true)
+            })
+            assertEquals(1, calls)
+            assertEquals(false, outcome?.ok)
+            assertEquals(WallpaperApplyResult(true, true), outcome?.applyResult)
+            assertFalse(prefs.contains(WallpaperPrefs.KEY_LAST_SYSTEM_APPLY_STAMP))
+            assertNull(WallpaperPrefs.readBufferFingerprint(prefs, "a"))
+            assertTrue(WallpaperFiles.bufferFile(context, "b").isFile)
+            assertEquals(fingerprint, WallpaperPrefs.readBufferFingerprint(prefs, "b"))
+        } finally {
+            obstacle.delete()
+            lockCache.delete()
+        }
+    }
+
+    @Test
     fun exceptionFromOldestSlot_discardsItAndContinuesWithNextSlot() = runBlocking {
         val context = RuntimeEnvironment.getApplication()
         val prefs = prepareHomeOnlyState(context)
@@ -119,7 +209,7 @@ class PreparedWallpaperApplierTest {
         val outcome =
             PreparedWallpaperApplier.tryApply(
                 context = context,
-                applyWallpaper = { _, _, _, _ ->
+                applyWallpaper = { _, _, _, _, _ ->
                     attempts += 1
                     if (attempts == 1) throw IllegalStateException("simulated OEM apply error")
                     WallpaperApplyResult()
@@ -137,23 +227,60 @@ class PreparedWallpaperApplierTest {
         val context = RuntimeEnvironment.getApplication()
         val prefs = prepareHomeOnlyState(context)
         val fingerprint = WallpaperPrefs.prefetchSnapshotFingerprint(prefs)
-        savePrepared(context, "a", Color.GREEN, fingerprint, modifiedAt = 1_000L)
+        savePrepared(context, "a", Color.GREEN, fingerprint, 1_000L)
         var applyCompleted = false
 
-        val outcome =
-            PreparedWallpaperApplier.tryApply(
-                context = context,
-                canConsume = { !applyCompleted },
-                applyWallpaper = { _, _, _, _ ->
-                    applyCompleted = true
-                    WallpaperApplyResult()
-                },
-            )
+        val outcome = PreparedWallpaperApplier.tryApply(
+            context = context,
+            canConsume = { !applyCompleted },
+            applyWallpaper = { _, _, _, _, _ ->
+                applyCompleted = true
+                WallpaperApplyResult()
+            },
+        )
 
         assertTrue(outcome?.superseded == true)
         assertFalse(WallpaperFiles.bufferFile(context, "a").exists())
         assertNull(WallpaperPrefs.readBufferSourceUrl(prefs, "a"))
         assertNull(WallpaperPrefs.readBufferFingerprint(prefs, "a"))
+    }
+
+    @Test
+    fun changedModeDuringBackupNeverAppliesOldPreparedImage() = runBlocking {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        val prefs = prepareHomeOnlyState(context)
+        savePrepared(context, "a", android.graphics.Color.RED, WallpaperPrefs.prefetchSnapshotFingerprint(prefs), 1)
+        var backupCalled = false
+        val result = PreparedWallpaperApplier.tryApply(
+            context,
+            backup = {
+                backupCalled = true
+                prefs.edit().putInt(WallpaperPrefs.KEY_R18_MODE, 2).apply()
+            },
+            applyWallpaper = { _, _, _, _, _ -> error("settings changed during backup") },
+        )
+        assertTrue(backupCalled)
+        assertNull(result)
+        assertTrue(WallpaperFiles.bufferFile(context, "a").exists())
+    }
+
+    @Test
+    fun queueFromBeforeTasteFilteringIsNotAppliedOverExistingWallpaper() = runBlocking {
+        val context = RuntimeEnvironment.getApplication()
+        val prefs = prepareHomeOnlyState(context)
+        val visible = WallpaperFiles.homeFile(context)
+        visible.writeBytes(byteArrayOf(7, 9, 11))
+        // A real old release stores a v5 digest; neither a fresh timestamp nor an empty tag list
+        // makes its unreviewed candidates eligible under the new filtering policy.
+        val oldStamp = "v5:" + "a".repeat(64)
+        savePrepared(context, "a", Color.RED, oldStamp, modifiedAt = 1_000L)
+        assertNull(PreparedWallpaperApplier.tryApply(context, applyWallpaper = { _, _, _, _, _ ->
+            throw AssertionError("Unfiltered wallpaper reached the system")
+        }))
+        assertTrue(com.kuroshimira.nyanpasu.work.BackgroundPrefetchScheduler.emptySlots(context).contains("a"))
+        assertFalse(WallpaperFiles.bufferFile(context, "a").exists())
+        assertNull(WallpaperPrefs.readBufferFingerprint(prefs, "a"))
+        assertTrue(visible.readBytes().contentEquals(byteArrayOf(7, 9, 11)))
     }
 
     private fun prepareHomeOnlyState(context: android.content.Context): android.content.SharedPreferences {
@@ -181,7 +308,7 @@ class PreparedWallpaperApplierTest {
         } finally {
             bitmap.recycle()
         }
-        WallpaperFiles.bufferFile(context, slot).setLastModified(modifiedAt)
+        WallpaperFiles.bufferFile(context, slot).setLastModified(System.currentTimeMillis() - 10_000L + modifiedAt)
         WallpaperPrefs.saveBufferSourceUrl(
             WallpaperPrefs.prefs(context),
             slot,
